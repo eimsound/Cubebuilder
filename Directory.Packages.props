@@ -1,0 +1,23 @@
+<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageVersion Include="KubernetesClient" Version="21.0.41" />
+    <PackageVersion Include="System.Formats.Cbor" Version="11.0.1" />
+    <PackageVersion Include="YamlDotNet" Version="18.1.2" />
+    <PackageVersion Include="Scriban" Version="7.7.0" />
+    <PackageVersion Include="System.CommandLine" Version="3.0.1" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.13.0" />
+    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.Extensions.Logging" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.Console" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
+    <PackageVersion Include="xunit" Version="2.9.3" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.2" />
+    <PackageVersion Include="coverlet.collector" Version="6.0.4" />
+  </ItemGroup>
+</Project>

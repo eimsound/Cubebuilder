@@ -1,0 +1,32 @@
+name: Feature request
+description: Propose a workflow, a missing upstream capability or an improvement to the developer experience.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For incorrect behavior that you can reproduce, use the bug report form.
+        Follow SECURITY.md for suspected vulnerabilities. Keep credentials and private cluster data out of examples.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Describe the operator workflow, where it gets difficult and any workaround you use.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What should Cubebuilder do?
+      description: A short CLI session, C# example or expected manifest can illustrate the desired outcome.
+    validations:
+      required: true
+  - type: textarea
+    id: upstream
+    attributes:
+      label: Upstream reference
+      description: If Kubernetes, Kubebuilder, controller-runtime or controller-tools already supports this, link the relevant command, API or test and include its version.
+  - type: textarea
+    id: verification
+    attributes:
+      label: How would you verify the change?
+      description: Give an observable result or a test case, including any Native AOT or cluster requirements.

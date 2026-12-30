@@ -1,0 +1,15 @@
+<Solution>
+  <Project Path="ControllerRuntime.Tests/ControllerRuntime.Tests.csproj" />
+  <Project Path="ControllerRuntime/ControllerRuntime.csproj" />
+  <Project Path="ControllerTools.Cli/ControllerTools.Cli.csproj" />
+  <Project Path="ControllerTools.Tests/ControllerTools.Tests.csproj" />
+  <Project Path="ControllerTools/ControllerTools.csproj" />
+  <Project Path="Cubebuilder.Core.Tests/Cubebuilder.Core.Tests.csproj" />
+  <Project Path="Cubebuilder.Core/Cubebuilder.Core.csproj" />
+  <Project Path="Cubebuilder.Plugins.Tests/Cubebuilder.Plugins.Tests.csproj" />
+  <Project Path="Cubebuilder.Plugins/Cubebuilder.Plugins.csproj" />
+  <Project Path="Cubebuilder.Tests/Cubebuilder.Tests.csproj" />
+  <Project Path="Cubebuilder/Cubebuilder.csproj" />
+  <Project Path="KubeMachinery.Tests/KubeMachinery.Tests.csproj" />
+  <Project Path="KubeMachinery/KubeMachinery.csproj" />
+</Solution>

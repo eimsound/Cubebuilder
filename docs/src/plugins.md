@@ -1,0 +1,80 @@
+# Plugins
+
+[简体中文](zh/plugins.md)
+
+Run these examples in a project created with `cubebuilder init`. The [quick start](getting-started.md) sets `"$cli"` to the Cubebuilder executable.
+
+## Manage a Deployment with Deploy Image
+
+Use Deploy Image when each custom resource should manage a Deployment. This example creates a `Worker` API and a controller that runs Redis. Start with a project that has no `Worker` API in the `cache` group.
+
+```bash
+"$cli" create api --plugins=deploy-image/v1-alpha \
+  --group cache --version v1 --kind Worker \
+  --image=redis:7 --image-container-port=6379
+```
+
+The plugin runs `make generate` and then `make manifests`. Use `--make=false` to defer the first target or `--manifests=false` to defer the second. Review the sample under `config/samples/` and set `spec.size` to the desired replica count.
+
+The controller reads the Redis image from the manager's environment. Check `config/manager/manager.yaml` for the variable name. This example uses `WORKER_IMAGE` in a single-group project and `CACHE_WORKER_IMAGE` in a multi-group project. Set the same variable when running the manager locally. If it is missing or empty, the controller reports `ImageNotFound`.
+
+Inspect `status.conditions` to distinguish availability from rollout progress. While Kubernetes has yet to observe the latest Deployment spec, `Progressing` is `Unknown` with reason `DeploymentNotObserved`. The controller then reports the Deployment's progress. It ignores a previous `NewReplicaSetAvailable` result until the updated replica count reaches the desired count.
+
+## Generate a Helm chart
+
+After editing an API or changing a Kustomize overlay, regenerate the manifests and chart. With Helm installed, check the chart locally.
+
+```bash
+make manifests
+"$cli" edit --plugins=helm/v2-alpha
+helm lint dist/chart
+helm template demo dist/chart
+```
+
+By default, the plugin builds `config/default` into `dist/install.yaml`. It writes the chart to `dist/chart/` and creates `.github/workflows/test-chart.yml`. When certificates are enabled, the chart expects cert-manager in the cluster. Check [webhook settings](webhooks.md) before deployment.
+
+Each run replaces the generated resource directories under `dist/chart/templates/`. Keep custom templates outside those directories. By default the plugin preserves existing `values.yaml` and helper templates. `--force` replaces those files but preserves `Chart.yaml`.
+
+To supply your own bundle, save it under a different name than `dist/install.yaml`. The following command reads an existing file and writes the chart to `charts/chart/`.
+
+```bash
+"$cli" edit --plugins=helm/v2-alpha \
+  --manifests=dist/custom.yaml --output-dir=charts
+```
+
+[Project replay](cli.md) reuses the saved bundle. Rerun the Helm command after changing the default overlay and before replay. If you supplied a custom bundle, update that file first.
+
+### Kustomize support
+
+For the default bundle, the plugin looks in `bin/` and then on `PATH` for `kustomize`. If it finds the executable, it runs `kustomize build config/default`. Otherwise it uses the built-in implementation.
+
+The built-in implementation supports the following Kustomize v5.8.1 settings.
+
+- `components`, including `config/components/webhook-ha`, and `replicas`
+- `configMapGenerator` and `secretGenerator` with content hashes and reference updates
+- Inline and file-based `replacements` with `reject` selectors
+- `configurations` with `nameReference` and `varReference`, plus `vars`, `sortOptions` and `buildMetadata`
+
+It also rewrites images in `ephemeralContainers`. For exec or container plugins, use an external Kustomize installation with the flags your plugins require. Pass its output to Helm with `--manifests`.
+
+## Generate Grafana dashboards
+
+```bash
+"$cli" edit --plugins=grafana/v1-alpha
+```
+
+Import `grafana/controller-runtime-metrics.json` and `grafana/controller-resources-metrics.json` into Grafana. Use a Prometheus data source that collects the corresponding metrics. For custom panels, edit `grafana/custom-metrics/config.yaml` and rerun the command. With valid metric entries, the plugin writes `grafana/custom-metrics/custom-metrics-dashboard.json`.
+
+## Schedule project updates
+
+```bash
+"$cli" edit --plugins=autoupdate/v1-alpha
+```
+
+Review `.github/workflows/auto_update.yml` before enabling it. The scheduled job runs `alpha update --force --push` with permission to write branches and issues. The job installs only the current CLI. For a cross-version update, make the old CLI available to the runner as described in the [upgrade instructions](cli.md).
+
+## Install an external plugin
+
+Only install plugins you trust. Cubebuilder runs them locally and sends them project files through the `v1alpha1` JSON protocol over standard input and output.
+
+Set `CUBEBUILDER_PLUGINS_PATH` to the directory that holds your plugins. Install each executable at `$CUBEBUILDER_PLUGINS_PATH/<name>/<version>/<name>`. For example, an executable at `$CUBEBUILDER_PLUGINS_PATH/example.io/v1/example.io` provides the plugin key `example.io/v1`. Use `--plugins=example.io/v1` with a command the plugin implements.

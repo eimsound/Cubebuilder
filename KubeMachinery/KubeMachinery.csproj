@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>KubeMachinery</PackageId>
+    <IsAotCompatible>true</IsAotCompatible>
+    <Description>Kubernetes API machinery primitives for C# operators and Cubebuilder (GVK/Scheme, CustomResource, Unstructured, validation, inflection, conditions, YAML codec, marker attributes, virtual filesystem).</Description>
+    <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="KubernetesClient" />
+    <PackageReference Include="System.Formats.Cbor" />
+    <PackageReference Include="YamlDotNet" />
+  </ItemGroup>
+</Project>

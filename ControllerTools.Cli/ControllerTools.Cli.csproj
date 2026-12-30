@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>controller-gen</AssemblyName>
+    <PackageId>ControllerTools.Cli</PackageId>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>controller-gen</ToolCommandName>
+    <Description>CLI entry point for ControllerTools (controller-gen) generating Kubernetes CRD, RBAC, Webhook YAML manifests and C# DeepCopy code.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ControllerTools\ControllerTools.csproj" />
+  </ItemGroup>
+</Project>

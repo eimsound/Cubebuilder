@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>Cubebuilder.Core</PackageId>
+    <IsAotCompatible>true</IsAotCompatible>
+    <Description>Core scaffolding machinery, PROJECT v3 config store, resource models, and plugin contracts for Cubebuilder.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Scriban" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\KubeMachinery\KubeMachinery.csproj" />
+  </ItemGroup>
+</Project>

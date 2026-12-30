@@ -1,0 +1,65 @@
+name: Bug report
+description: Report a reproducible failure or a difference from upstream Kubernetes tooling.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This issue is public. For suspected vulnerabilities, follow the repository's SECURITY.md and report privately.
+        Remove credentials, kubeconfig files, Secret values and private cluster details from your examples.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected area
+      options:
+        - CLI and project scaffolding
+        - Code or manifest generation
+        - Controllers, clients and webhooks
+        - API types, serialization and server-side apply
+        - Plugins, Helm and Kustomize
+        - Build, packaging and Native AOT
+        - Documentation
+        - Other or unsure
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Cubebuilder version or commit
+      description: Use `cubebuilder version`, the affected NuGet package version or `git rev-parse --short HEAD`.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Give the smallest sequence of commands, C# model or manifest that triggers the problem.
+      placeholder: |
+        1. Start in an empty directory and run ...
+        2. Add the following marker or configuration ...
+        3. Run ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: For a difference from upstream, include the Go tool version and a link to the relevant source or test if available.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: Include the error, a short sanitized log or the relevant part of the generated output.
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Include relevant versions and whether the failure occurs under Native AOT or the managed runtime.
+      placeholder: |
+        OS and architecture:
+        .NET SDK (dotnet --version):
+        Kubernetes version and cluster type:
+        Other tools (controller-gen, Helm, Kustomize):

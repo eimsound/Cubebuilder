@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>ControllerRuntime</PackageId>
+    <IsAotCompatible>true</IsAotCompatible>
+    <Description>C# port of kubernetes-sigs/controller-runtime for building Kubernetes operators, controllers, informers, caches, leader election, metrics, healthz, and admission/conversion webhooks.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="KubernetesClient" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="ControllerRuntime.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\KubeMachinery\KubeMachinery.csproj" />
+  </ItemGroup>
+</Project>

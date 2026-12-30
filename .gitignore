@@ -1,0 +1,19 @@
+# Build outputs
+bin/
+obj/
+artifacts/
+TestResults/
+*.nupkg
+
+# Reference repositories
+ref/
+
+# IDE / Editor
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.swp
+*~
+.DS_Store

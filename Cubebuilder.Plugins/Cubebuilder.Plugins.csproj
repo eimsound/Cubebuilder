@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>Cubebuilder.Plugins</PackageId>
+    <IsAotCompatible>true</IsAotCompatible>
+    <Description>Built-in and optional plugins for Cubebuilder (kustomize/v2, csharp/v1, deploy-image/v1alpha1, helm/v2alpha, grafana/v1alpha, autoupdate/v1alpha, external).</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\KubeMachinery\KubeMachinery.csproj" />
+    <ProjectReference Include="..\Cubebuilder.Core\Cubebuilder.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Cubebuilder.Plugins.Tests" />
+  </ItemGroup>
+</Project>
