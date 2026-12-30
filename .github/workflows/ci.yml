@@ -30,6 +30,22 @@ jobs:
         with:
           dotnet-version: '11.0.x'
 
+      # The managed-by label includes the version pinned by Kubebuilder.
+      - name: Install Kustomize for manifest comparisons
+        env:
+          KUSTOMIZE_VERSION: v5.8.1
+          KUSTOMIZE_SHA256: 029a7f0f4e1932c52a0476cf02a0fd855c0bb85694b82c338fc648dcb53a819d
+        run: |
+          bin=$(mktemp -d "$RUNNER_TEMP/kustomize.XXXXXXXX")
+          cd "$bin"
+          archive="kustomize_${KUSTOMIZE_VERSION}_linux_amd64.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 --output "$archive" \
+            "https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize/$KUSTOMIZE_VERSION/$archive"
+          echo "$KUSTOMIZE_SHA256  $archive" | sha256sum --check
+          tar -xzf "$archive" kustomize
+          ./kustomize version
+          echo "$bin" >> "$GITHUB_PATH"
+
       - name: Restore dependencies
         run: dotnet restore Cubebuilder.slnx -warnaserror
       - name: Build the solution

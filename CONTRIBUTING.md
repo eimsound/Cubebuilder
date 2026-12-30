@@ -63,7 +63,8 @@ CI runs without EnvTest or Kind. For changes that need additional checks, use th
 
 - For runtime or serializer changes, check the affected Native AOT path. Keep Roslyn in the build-time generator. Resolve trimming and AOT diagnostics (`IL2xxx` and `IL3xxx`) without suppressing them.
 - For CLI or template changes, try the [local package walkthrough](docs/src/getting-started.md) in a fresh directory. Check the generated project, manifests and tests.
-- For Helm or Kustomize changes, set `CUBEBUILDER_HELM` and `CUBEBUILDER_CLI` to absolute executable paths and put `kustomize` on `PATH`. Some comparisons only run when these tools are present.
+- For Kustomize comparisons, put [Kustomize v5.8.1](https://github.com/kubernetes-sigs/kustomize/releases/tag/kustomize%2Fv5.8.1) first on `PATH`. CI uses this version because the generated `app.kubernetes.io/managed-by` label includes the version number.
+- For Helm comparisons, set `CUBEBUILDER_HELM` and `CUBEBUILDER_CLI` to absolute executable paths. Some comparisons only run when these tools are present.
 - Set `KUBEBUILDER_ASSETS` to the directory containing `kube-apiserver` and `etcd` for EnvTest.
 - For Kind, set `CUBEBUILDER_E2E=true`, `KIND_CLUSTER` to the cluster name without the `kind-` prefix, `KUBECTL` to the executable path and `KUBECONFIG` to the cluster configuration. Use an isolated test cluster for live checks. The generated Kind connectivity test only runs `kubectl cluster-info`. Describe any additional operator behavior you verified on the cluster.
 

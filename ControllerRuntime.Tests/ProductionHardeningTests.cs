@@ -1042,23 +1042,30 @@ public sealed partial class ProductionHardeningTests
         await healthz.Started.WaitAsync(cts.Token);
 
         using var plainHttp = new HttpClient();
-        var v4Resp = await plainHttp.GetAsync($"http://127.0.0.1:{healthz.BoundPort}/healthz", cts.Token);
+        using var v4Resp = await plainHttp.GetAsync($"http://127.0.0.1:{healthz.BoundPort}/healthz", cts.Token);
         Assert.Equal(HttpStatusCode.OK, v4Resp.StatusCode);
 
         if (ipv6LoopbackAvailable)
         {
-            var v6Resp = await plainHttp.GetAsync($"http://[::1]:{healthz.BoundPort}/healthz", cts.Token);
+            using var v6Resp = await plainHttp.GetAsync($"http://[::1]:{healthz.BoundPort}/healthz", cts.Token);
             Assert.Equal(HttpStatusCode.OK, v6Resp.StatusCode);
 
             // Explicit IPv6 loopback bind ("[::1]:0") binds IPv6 specifically
             await using var explicitV6Healthz = new HealthzServer("[::1]:0");
             explicitV6Healthz.AddHealthzCheck("ping", HealthzChecks.Ping);
-            var v6Task = explicitV6Healthz.StartAsync(cts.Token);
-            await explicitV6Healthz.Started.WaitAsync(cts.Token);
-            var explicitResp = await plainHttp.GetAsync($"{explicitV6Healthz.BaseUrl}/healthz", cts.Token);
-            Assert.Equal(HttpStatusCode.OK, explicitResp.StatusCode);
-            await explicitV6Healthz.DisposeAsync();
-            try { await v6Task; } catch (OperationCanceledException) { }
+            using var v6Cts = CancellationTokenSource.CreateLinkedTokenSource(cts.Token);
+            var v6Task = explicitV6Healthz.StartAsync(v6Cts.Token);
+            try
+            {
+                await explicitV6Healthz.Started.WaitAsync(cts.Token);
+                using var explicitResp = await plainHttp.GetAsync($"{explicitV6Healthz.BaseUrl}/healthz", cts.Token);
+                Assert.Equal(HttpStatusCode.OK, explicitResp.StatusCode);
+            }
+            finally
+            {
+                await v6Cts.CancelAsync();
+                await v6Task;
+            }
         }
 
         // 2. TLS EnableHttp2 = false (default) mitigates HTTP/2 Rapid Reset by negotiating HTTP/1.1 ONLY via ALPN
