@@ -1,7 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 68" fill="none">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
   <title>Cubebuilder</title>
-  <path fill="#50C7F4" d="M32 1 61 17 32 33 3 17Z"/>
-  <path fill="#2368DF" d="M2 20 30 36V47L12 37V45L30 55V67L2 51Z"/>
-  <path fill="#3348B9" d="M34 36 62 20V51L34 67Z"/>
-  <path fill="#4C82FC" d="M34 36 62 20V32L34 48Z"/>
+  <defs>
+    <linearGradient id="badge" gradientUnits="userSpaceOnUse" x1="21" y1="16" x2="102" y2="116">
+      <stop offset="0" stop-color="#646BFF"/>
+      <stop offset="0.5" stop-color="#4938DF"/>
+      <stop offset="1" stop-color="#291786"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#badge)" stroke="url(#badge)" stroke-width="14" stroke-linejoin="round"
+        d="M64 14 107.3 39V89L64 114 20.7 89V39Z"/>
+  <path fill="#FFFFFF" d="M32 46 64 27.5 96 46 80 55.25 64 46 48 55.25Z"/>
+  <path fill="#C7D1FF" d="M32 46 48 55.25V73.75L64 83V101.5L32 83Z"/>
+  <path fill="#7ADEFF" d="M64 83 96 64.5V83L64 101.5Z"/>
+  <path fill="#FFFFFF" d="M48 73.75 64 64.5 80 73.75 64 83Z"/>
 </svg>
