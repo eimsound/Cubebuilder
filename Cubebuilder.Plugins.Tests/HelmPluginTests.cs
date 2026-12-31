@@ -595,7 +595,15 @@ public sealed class HelmPluginTests
                     Assert.Contains("--webhook-port=-1", rendered);
                     Assert.DoesNotContain(volumeName, rendered);
                     Assert.DoesNotContain(certPath, rendered);
-                    Assert.DoesNotContain(documents, d => d.Kind is "Issuer" or "Certificate" or "Secret");
+                    Assert.DoesNotContain(documents, d => d.Kind is "Certificate" or "Secret");
+                    if (flags == "certManager.enabled=false")
+                    {
+                        Assert.DoesNotContain(documents, d => d.Kind == "Issuer");
+                    }
+                    else
+                    {
+                        Assert.Contains(documents, d => d.Kind == "Issuer");
+                    }
                     Assert.DoesNotContain("conversion:", rendered);
                     Assert.DoesNotContain("kind: ValidatingWebhookConfiguration", rendered);
                 }
