@@ -38,6 +38,9 @@ internal static class TypeShapes
         symbol.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)
             .Replace("global::", string.Empty, StringComparison.Ordinal);
 
+    public static bool IsCondition(ITypeSymbol type) =>
+        type.Name == "V1Condition" && FullName(type) == "k8s.Models.V1Condition";
+
     public static ITypeSymbol UnwrapNullable(ITypeSymbol type) =>
         type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T, TypeArguments.Length: 1 } nullable
             ? nullable.TypeArguments[0]

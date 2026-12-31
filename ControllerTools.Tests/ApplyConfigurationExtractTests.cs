@@ -117,8 +117,49 @@ public sealed class ApplyConfigurationExtractTests
             public partial class WidgetStatus
             {
                 public int Replicas { get; set; }
-                [KubebuilderValidation(ListType = "map", ListMapKeys = new[] { "type" })]
                 public List<V1Condition>? Conditions { get; set; }
+                public MapOnly? ByType { get; set; }
+                public KeyOnly? ByReason { get; set; }
+                public AtomicList? Together { get; set; }
+                public ObjectOverride? AsObject { get; set; }
+                public ConvertedList? Converted { get; set; }
+            }
+
+            public partial class MapOnly
+            {
+                // +listType=map
+                public V1Condition[]? Conditions { get; set; }
+            }
+
+            public partial class KeyOnly
+            {
+                // +listMapKey=reason
+                [JsonPropertyName("conditions")]
+                public List<V1Condition>? State { get; set; }
+            }
+
+            public partial class AtomicList
+            {
+                [KubebuilderValidation(ListType = "atomic")]
+                public List<V1Condition>? Conditions { get; set; }
+            }
+
+            public partial class ObjectOverride
+            {
+                [KubebuilderValidation(Type = "object")]
+                public List<V1Condition>? Conditions { get; set; }
+            }
+
+            public partial class ConvertedList
+            {
+                [JsonConverter(typeof(ConditionsConverter))]
+                public List<V1Condition>? Conditions { get; set; }
+            }
+
+            public sealed class ConditionsConverter : JsonConverter<List<V1Condition>>
+            {
+                public override List<V1Condition>? Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options) => null;
+                public override void Write(Utf8JsonWriter writer, List<V1Condition> value, JsonSerializerOptions options) => writer.WriteNullValue();
             }
         }
 
@@ -166,6 +207,14 @@ public sealed class ApplyConfigurationExtractTests
                 TypedValue Parse(string json) => type.FromUnstructured(JsonNode.Parse(json));
                 var spec = parser.Resolve(parser.GetType("Demo.WidgetSpec").TypeRef).Map!;
                 TypeRef Field(string name) => spec.FindField(name)!.Type;
+                TypeRef Conditions(string owner) =>
+                    parser.Resolve(parser.GetType("Demo." + owner).TypeRef).Map!.FindField("conditions")!.Type;
+                foreach (var owner in new[] { "WidgetStatus", "MapOnly" })
+                    Check(Conditions(owner).List is { ElementRelationship: ElementRelationship.Associative, Keys: ["type"] }, owner);
+                Check(Conditions("KeyOnly").List is { ElementRelationship: ElementRelationship.Associative, Keys: ["reason"] }, "key override");
+                Check(Conditions("AtomicList").List is { ElementRelationship: ElementRelationship.Atomic, Keys.Length: 0 }, "atomic conditions");
+                foreach (var owner in new[] { "ObjectOverride", "ConvertedList" })
+                    Check(Conditions(owner).List == null, owner);
                 var choice = parser.Resolve(Field("choice")).Map!.Unions.Single();
                 Check(choice.Discriminator == "mode" && choice.Fields[0].FieldName == "localPath" &&
                       choice.Fields[0].DiscriminatorValue == "Local", "union discriminator");
@@ -217,8 +266,20 @@ public sealed class ApplyConfigurationExtractTests
                     "granular":{"b":"two"},"split":{"b":"second"},"bag":{"y":2},
                     "ports":[{"port":80,"protocol":"UDP","name":"dns"}]}}
                     """, "beta");
-                Apply("""{"status":{"replicas":3,"conditions":[{"type":"Ready","status":"True","lastTransitionTime":"2026-01-01T00:00:00Z"}]}}""", "alpha", "status");
-                Apply("""{"status":{"conditions":[{"type":"Other","status":"False","lastTransitionTime":"2026-01-01T00:00:00Z"}]}}""", "beta", "status");
+                const string ready = """{"type":"Ready","reason":"Started","message":"","status":"True","lastTransitionTime":"2026-01-01T00:00:00Z"}""";
+                const string other = """{"type":"Other","reason":"Pending","message":"","status":"False","lastTransitionTime":"2026-01-01T00:00:00Z"}""";
+                const string pending = """{"type":"Ready","reason":"Pending","message":"","status":"False","lastTransitionTime":"2026-01-01T00:00:00Z"}""";
+                Apply($$$$"""
+                    {"status":{"replicas":3,"conditions":[{{{{ready}}}}],
+                    "byType":{"conditions":[{{{{ready}}}}]},
+                    "byReason":{"conditions":[{{{{ready}}}}]},
+                    "together":{"conditions":[{{{{ready}}}},{{{{other}}}}]}}}
+                    """, "alpha", "status");
+                Apply($$$$"""
+                    {"status":{"conditions":[{{{{other}}}}],
+                    "byType":{"conditions":[{{{{other}}}}]},
+                    "byReason":{"conditions":[{{{{pending}}}}]}}}
+                    """, "beta", "status");
                 Apply("""{"spec":{"replicas":4}}""", "alpha", "scale");
 
                 var live = new UnstructuredObject(result.Object.Value!.AsObject()) { Name = "one", Namespace = "ns" };
@@ -240,7 +301,12 @@ public sealed class ApplyConfigurationExtractTests
                       owned.Bag!.Count == 1 && owned.Extra!["other"].GetProperty("enabled").GetBoolean(), "external and DOM");
                 Check(owned.Template!.Spec.Containers.Single().Image == "v1" &&
                       owned.Selector!.MatchLabels!["tier"] == "web", "Kubernetes models");
-                Check(AC.ExtractStatus(typed, "alpha").Status!.Conditions!.Single().Type == "Ready", "typed status");
+                var status = AC.ExtractStatus(typed, "alpha").Status!;
+                Check(status.Conditions!.Single().Type == "Ready", "typed status");
+                Check(status.ByType!.Conditions!.Single().Type == "Ready", "map-only status");
+                Check(status.ByReason!.State!.Single().Reason == "Started", "key-only status");
+                Check(status.Together!.Conditions!.Count() == 2, "atomic status");
+                Check(AC.ExtractStatus(typed, "beta").Status!.ByReason!.State!.Single().Reason == "Pending", "second reason");
                 Check(AC.ExtractScale(typed, "alpha").Spec!.Replicas == 4, "typed scale");
                 Check(AC.ExtractFrom(typed, "beta", "").Spec!.Tags!.Single() == "blue", "typed beta");
                 var missing = AC.Extract(typed, "missing");

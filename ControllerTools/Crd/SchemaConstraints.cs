@@ -31,7 +31,8 @@ internal static class SchemaConstraints
         ["x-kubernetes-int-or-string"] = true
     };
 
-    public static void Apply(Dictionary<string, object?> schema, ValidationMarkerInfo val, SchemaSite site)
+    public static void Apply(Dictionary<string, object?> schema, ValidationMarkerInfo val, SchemaSite site,
+        SerializableMember? member = null)
     {
         if (val.MarkedOptional && val.MarkedRequired)
         {
@@ -50,7 +51,7 @@ internal static class SchemaConstraints
         ApplyNumeric(schema, val, site);
         ApplyTextual(schema, val, site);
         ApplyCollection(schema, val, site);
-        ApplyExtensions(schema, val, site);
+        ApplyExtensions(schema, val, site, member);
         ApplyDocumentation(schema, val);
         ApplyRules(schema, val, site);
 
@@ -94,7 +95,7 @@ internal static class SchemaConstraints
 
             if (val.Type != "array")
             {
-                schema.Remove("items");
+                RemoveAll(schema, "items", "x-kubernetes-list-type", "x-kubernetes-list-map-keys");
             }
         }
 
@@ -285,7 +286,8 @@ internal static class SchemaConstraints
         }
     }
 
-    private static void ApplyExtensions(Dictionary<string, object?> schema, ValidationMarkerInfo val, SchemaSite site)
+    private static void ApplyExtensions(Dictionary<string, object?> schema, ValidationMarkerInfo val, SchemaSite site,
+        SerializableMember? member)
     {
         SetFlag(schema, "x-kubernetes-preserve-unknown-fields", val.PreserveUnknownFields);
         SetFlag(schema, "x-kubernetes-embedded-resource", val.EmbeddedResource);
@@ -295,15 +297,19 @@ internal static class SchemaConstraints
             schema.Remove("additionalProperties");
         }
 
-        if (!string.IsNullOrEmpty(val.ListType))
+        // Only infer list semantics when the wire schema still has typed array items.
+        var (listType, keys) = ListTopology.Resolve(schema.ContainsKey("items") ? member : null, val,
+            schema.GetValueOrDefault("x-kubernetes-list-type") as string,
+            schema.GetValueOrDefault("x-kubernetes-list-map-keys") as IReadOnlyList<string>);
+        if (!string.IsNullOrEmpty(listType))
         {
             if (TypeOf(schema) != "array")
             {
                 throw site.Error($"must apply listType to an array, found {DescribeType(schema)}.");
             }
 
-            schema["x-kubernetes-list-type"] = val.ListType;
-            if (val.ListType != "map")
+            schema["x-kubernetes-list-type"] = listType;
+            if (listType != "map")
             {
                 schema.Remove("x-kubernetes-list-map-keys");
             }
@@ -329,7 +335,7 @@ internal static class SchemaConstraints
             schema["x-kubernetes-map-type"] = val.StructType;
         }
 
-        if (val.ListMapKeys.Count > 0)
+        if (keys is { Count: > 0 })
         {
             if (TypeOf(schema) != "array")
             {
@@ -343,7 +349,7 @@ internal static class SchemaConstraints
 
             var itemProps = (schema.GetValueOrDefault("items") as Dictionary<string, object?>)
                 ?.GetValueOrDefault("properties") as Dictionary<string, object?>;
-            var distinctKeys = val.ListMapKeys.Distinct(StringComparer.Ordinal).ToList();
+            var distinctKeys = keys.Distinct(StringComparer.Ordinal).ToList();
             foreach (var key in distinctKeys)
             {
                 if (itemProps?.ContainsKey(key) != true)

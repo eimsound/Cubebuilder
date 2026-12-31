@@ -70,6 +70,14 @@ cubebuilder create api --group platform --version v1 --kind Widget --resource=fa
 
 The CLI registers the type directly and skips Make. Add `--controller=false` for registration alone. Each external API needs a distinct CLR type with Kubernetes metadata and source-generated serialization. Webhook files, registrations and routes use the full group, such as `platform.acme.io`.
 
+## CRD status and conditions
+
+Both `crd` and `schemapatch` make direct fields of the root `status` object optional by default, even for non-nullable C# members. This lets a controller [apply part of the status](server-side-apply.md) before another controller writes its fields. Explicit requirements such as C# `required`, `[JsonRequired]`, `[Required]` and field or directory validation markers still apply. Fields in `spec`, nested objects and list items keep their usual rules.
+
+CRD generation and ApplyConfiguration extraction treat a JSON array named `conditions` with elements of type `k8s.Models.V1Condition` as a list map keyed by `type`. This lets controllers own individual conditions. Specifying only `+listType=map` keeps the default key. Specifying only `+listMapKey=reason` changes the key to `reason`. With `[KubebuilderValidation(ListType = "atomic")]`, a manager owns the entire list. These defaults do not apply when a converter controls the list's JSON representation or a marker changes it to a non-array type.
+
+Each `V1Condition` requires `lastTransitionTime`, `message`, `reason`, `status` and `type`. The message may be empty. `observedGeneration` is optional.
+
 ## Patch existing CRD schemas
 
 Use `schemapatch` when you maintain your own CRD files. Write the result to a separate directory and review the diff. This example uses the local C# generator. If you installed it on `PATH`, replace `bin/controller-gen` with `controller-gen`.

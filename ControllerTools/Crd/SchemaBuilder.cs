@@ -43,6 +43,8 @@ public sealed class SchemaBuilder
     private const string PreserveUnknownFields = "x-kubernetes-preserve-unknown-fields";
     private const string IntOrString = "x-kubernetes-int-or-string";
 
+    private enum ObjectLocation { Root, Status, Nested }
+
     /// <summary>Bounds schema nesting for types that never repeat, such as <c>Node&lt;T&gt;</c> containing <c>Node&lt;List&lt;T&gt;&gt;</c>.</summary>
     private const int MaxDepth = 64;
 
@@ -114,7 +116,7 @@ public sealed class SchemaBuilder
         }
 
         ApplyDescription(schema, typeMeta.Description);
-        AddMembers(schema, rootType, walk, isRootLevel: true);
+        AddMembers(schema, rootType, walk, ObjectLocation.Root);
 
         // The API server requires these on every custom resource, whether or not the CLR type declares them.
         var properties = (Dictionary<string, object?>)schema["properties"]!;
@@ -145,12 +147,13 @@ public sealed class SchemaBuilder
         return (Dictionary<string, object?>)SortKeys(BuildTypeSchema(typeSymbol, new TypeWalk(typeSymbol)))!;
     }
 
-    private Dictionary<string, object?> BuildTypeSchema(ITypeSymbol typeSymbol, TypeWalk walk)
+    private Dictionary<string, object?> BuildTypeSchema(ITypeSymbol typeSymbol, TypeWalk walk, ObjectLocation location = ObjectLocation.Nested)
     {
         var type = TypeShapes.UnwrapNullable(typeSymbol).WithNullableAnnotation(NullableAnnotation.NotAnnotated);
         UnresolvedTypes.ThrowIfUnresolved(type, walk.Site.Path, walk.Site.Declaration, _loaded?.ResolutionHint);
         NativeAot.CheckWireType(type, _loaded?.Compilation);
-        if (walk.SchemaCache.TryGetValue(type, out var cached))
+        // The single root status object has different field defaults even if its CLR type also appears in spec.
+        if (location != ObjectLocation.Status && walk.SchemaCache.TryGetValue(type, out var cached))
         {
             return CloneSchema(cached);
         }
@@ -191,9 +194,9 @@ public sealed class SchemaBuilder
         try
         {
             var built = isUserType
-                ? BuildUserTypeSchema((INamedTypeSymbol)type, walk)
+                ? BuildUserTypeSchema((INamedTypeSymbol)type, walk, location)
                 : BuildCollectionSchema(type, walk) ?? BuildOpaqueSchema(type);
-            if (walk.Cutoffs == cutoffsBefore)
+            if (location != ObjectLocation.Status && walk.Cutoffs == cutoffsBefore)
             {
                 walk.SchemaCache[type] = CloneSchema(built);
             }
@@ -270,7 +273,7 @@ public sealed class SchemaBuilder
         }
     }
 
-    private Dictionary<string, object?> BuildUserTypeSchema(INamedTypeSymbol type, TypeWalk walk)
+    private Dictionary<string, object?> BuildUserTypeSchema(INamedTypeSymbol type, TypeWalk walk, ObjectLocation location)
     {
         UnresolvedTypes.ThrowIfBaseUnresolved(type, _loaded?.ResolutionHint);
         foreach (var level in SerializableMembers.EnumerateHierarchy(type))
@@ -309,7 +312,7 @@ public sealed class SchemaBuilder
             else
             {
                 schema = Schema(("type", "object"), (PreserveUnknownFields, true));
-                AddMembers(schema, type, walk, isRootLevel: false);
+                AddMembers(schema, type, walk, location);
             }
         }
         else if (metadata.Validation.Schemaless == true || metadata.Validation.IntOrString == true)
@@ -326,7 +329,7 @@ public sealed class SchemaBuilder
         else
         {
             schema = Schema(("type", "object"));
-            AddMembers(schema, type, walk, isRootLevel: false);
+            AddMembers(schema, type, walk, location);
         }
 
         ApplyDescription(schema, metadata.Description);
@@ -407,7 +410,7 @@ public sealed class SchemaBuilder
         return schema;
     }
 
-    private void AddMembers(Dictionary<string, object?> schema, INamedTypeSymbol type, TypeWalk walk, bool isRootLevel)
+    private void AddMembers(Dictionary<string, object?> schema, INamedTypeSymbol type, TypeWalk walk, ObjectLocation location)
     {
         var properties = new Dictionary<string, object?>(StringComparer.Ordinal);
         var required = new List<string>();
@@ -442,9 +445,9 @@ public sealed class SchemaBuilder
             else
             {
                 var jsonName = member.JsonName;
-                properties.Add(jsonName, BuildMemberSchema(member, metadata, walk, isRootLevel, jsonName));
+                properties.Add(jsonName, BuildMemberSchema(member, metadata, walk, location == ObjectLocation.Root, jsonName));
 
-                if (IsRequired(member, metadata, isRootLevel))
+                if (IsRequired(member, metadata, location))
                 {
                     required.Add(jsonName);
                 }
@@ -458,7 +461,7 @@ public sealed class SchemaBuilder
             walk.Site = parent;
         }
 
-        if (properties.Count > 0 || isRootLevel)
+        if (properties.Count > 0 || location == ObjectLocation.Root)
         {
             schema["properties"] = properties;
         }
@@ -500,6 +503,7 @@ public sealed class SchemaBuilder
         }
 
         var unwrappedMemberType = TypeShapes.UnwrapNullable(member.Type);
+        var location = isRootLevel && jsonName == "status" ? ObjectLocation.Status : ObjectLocation.Nested;
         var hasConverter = metadata.HasJsonConverter || TypeShapes.HasJsonConverter(unwrappedMemberType);
         var isAbstractOrInterface = IsAbstractOrInterfaceNonCollection(unwrappedMemberType);
         Dictionary<string, object?> schema;
@@ -529,7 +533,7 @@ public sealed class SchemaBuilder
         }
         else if (isAbstractOrInterface)
         {
-            schema = BuildTypeSchema(member.Type, walk);
+            schema = BuildTypeSchema(member.Type, walk, location);
             if (metadata.Validation.Schemaless == true)
             {
                 schema = Schema((PreserveUnknownFields, true));
@@ -563,7 +567,7 @@ public sealed class SchemaBuilder
         }
         else
         {
-            schema = BuildTypeSchema(member.Type, walk);
+            schema = BuildTypeSchema(member.Type, walk, location);
         }
 
         // The property description overrides the type description when present.
@@ -575,7 +579,7 @@ public sealed class SchemaBuilder
             schema["nullable"] = true;
         }
 
-        SchemaConstraints.Apply(schema, metadata.Validation, walk.Site);
+        SchemaConstraints.Apply(schema, metadata.Validation, walk.Site, member);
         return schema;
     }
 
@@ -658,8 +662,14 @@ public sealed class SchemaBuilder
         }
     }
 
-    private bool IsRequired(SerializableMember member, PropertyMarkerMetadata metadata, bool isRootLevel)
+    private bool IsRequired(SerializableMember member, PropertyMarkerMetadata metadata, ObjectLocation location)
     {
+        // KubernetesClient's reference annotations do not encode metav1.Condition's wire requirements.
+        if (TypeShapes.IsCondition(member.Owner))
+        {
+            return member.JsonName is "lastTransitionTime" or "message" or "reason" or "status" or "type";
+        }
+
         var validation = metadata.Validation;
         if (validation.MarkedOptional)
         {
@@ -672,7 +682,7 @@ public sealed class SchemaBuilder
         }
 
         // Standard Kubernetes root fields (apiVersion, kind, metadata, spec, status) are optional unless explicitly marked required.
-        if (isRootLevel)
+        if (location == ObjectLocation.Root)
         {
             return false;
         }
@@ -700,7 +710,9 @@ public sealed class SchemaBuilder
             return true;
         }
 
-        return !metadata.IsNullableAnnotation;
+        // Independent SSA managers may populate different fields of status. Nested values
+        // (including associative list items) still use the normal requiredness rules.
+        return location != ObjectLocation.Status && !metadata.IsNullableAnnotation;
     }
 
     internal Dictionary<string, object?>? BuildKnownTypeSchema(ITypeSymbol type, SchemaSite site)

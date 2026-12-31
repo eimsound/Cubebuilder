@@ -54,6 +54,134 @@ public sealed class CrdSchemaTests
         {{declarations}}
         """;
 
+    private static JsonObject Status(string members, string declarations = "") =>
+        Schema($$"""
+            namespace T;
+            [KubebuilderResource(Group = "example.io", Version = "v1")]
+            [KubebuilderSubresourceStatus]
+            public class Widget : CustomResource<WidgetSpec, WidgetStatus> { }
+            public class WidgetSpec { }
+            public class WidgetStatus
+            {
+                {{members}}
+            }
+            {{declarations}}
+            """)["properties"]!["status"]!.AsObject();
+
+    [Fact]
+    public void V1ConditionRequiresExactlyTheKubernetesFields()
+    {
+        var status = Status("""
+            [KubebuilderValidation(ListType = "map", ListMapKeys = ["type"], MaxItems = 32)]
+            public List<V1Condition>? Conditions { get; set; }
+            """);
+        Assert.Null(status["required"]);
+        var list = status["properties"]!["conditions"]!;
+        var item = list["items"]!;
+        Assert.Equal(["lastTransitionTime", "message", "reason", "status", "type"],
+            item["required"]!.AsArray().Select(n => (string)n!));
+        Assert.Equal("date-time", (string)item["properties"]!["lastTransitionTime"]!["format"]!);
+        Assert.Equal("int64", (string)item["properties"]!["observedGeneration"]!["format"]!);
+        Assert.Equal(32, (int)list["maxItems"]!);
+        Assert.Equal("map", (string)list["x-kubernetes-list-type"]!);
+        Assert.Equal("type", (string)Assert.Single(list["x-kubernetes-list-map-keys"]!.AsArray())!);
+    }
+
+    [Fact]
+    public void PartialStatusDoesNotImposeInferredRequirementsOrWeakenSharedSpecAndListItems()
+    {
+        var root = Schema("""
+            namespace T;
+            [KubebuilderResource(Group = "example.io", Version = "v1")]
+            [KubebuilderSubresourceStatus]
+            public class Widget : CustomResource<Shared, Shared> { }
+            public class Shared
+            {
+                public int Count { get; set; }
+                public List<V1Condition> Conditions { get; set; } = [];
+                [KubebuilderValidation(ListType = "map", ListMapKeys = ["name"])]
+                public List<Member>? Members { get; set; }
+            }
+            public class Member { public string Name { get; set; } = ""; }
+            """);
+        var properties = root["properties"]!;
+        Assert.Null(properties["status"]!["required"]);
+        Assert.Equal(["conditions", "count"], properties["spec"]!["required"]!.AsArray().Select(n => (string)n!));
+        var members = properties["status"]!["properties"]!["members"]!;
+        Assert.Equal("name", (string)Assert.Single(members["items"]!["required"]!.AsArray())!);
+    }
+
+    [Fact]
+    public void PartialStatusPreservesExplicitRequiredContracts()
+    {
+        var status = Status("""
+            public int Count { get; set; }
+            public required string Phase { get; set; }
+            [Required] public int Active { get; set; }
+            [JsonRequired] public bool Ready { get; set; }
+            // +kubebuilder:validation:Required
+            public long ObservedGeneration { get; set; }
+            [KubebuilderValidation(Required = true)]
+            public List<V1Condition> Conditions { get; set; } = [];
+            """);
+        Assert.Equal(["active", "conditions", "observedGeneration", "phase", "ready"],
+            status["required"]!.AsArray().Select(n => (string)n!));
+    }
+
+    [Theory]
+    [InlineData("", "List<V1Condition>", "map", "type")]
+    [InlineData("// +listType=map", "V1Condition[]", "map", "type")]
+    [InlineData("// +listMapKey=reason", "IList<V1Condition>", "map", "reason")]
+    [InlineData("[KubebuilderValidation(ListType = \"map\", ListMapKeys = [\"reason\"])]", "List<V1Condition>", "map", "reason")]
+    [InlineData("// +listType=atomic", "List<V1Condition>", "atomic", null)]
+    public void ConditionsDefaultToMapByTypeAndRespectOverrides(string markers, string type, string topology, string? key)
+    {
+        var status = Status($$"""
+            {{markers}}
+            [JsonPropertyName("conditions")]
+            public {{type}} State { get; set; } = [];
+            public {{type}} History { get; set; } = [];
+            """);
+        var properties = status["properties"]!;
+        var list = properties["conditions"]!;
+        Assert.Equal(topology, (string?)list["x-kubernetes-list-type"]);
+        var keys = list["x-kubernetes-list-map-keys"];
+        Assert.Equal(key, keys is null ? null : (string?)Assert.Single(keys.AsArray()));
+        Assert.Null(properties["history"]!["x-kubernetes-list-type"]);
+        Assert.Null(properties["history"]!["x-kubernetes-list-map-keys"]);
+    }
+
+    [Theory]
+    [InlineData("[KubebuilderValidation(Type = \"object\")]", "object")]
+    [InlineData("[JsonConverter(typeof(ConditionsConverter))]", null)]
+    public void ConditionsRequireArrayItemsForDefaultTopology(string attributes, string? wireType)
+    {
+        var list = Property($$"""
+            {{attributes}}
+            public List<V1Condition>? Conditions { get; set; }
+            """, """
+            public sealed class ConditionsConverter : JsonConverter<List<V1Condition>>
+            {
+                public override List<V1Condition>? Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options) => null;
+                public override void Write(Utf8JsonWriter writer, List<V1Condition> value, JsonSerializerOptions options) => writer.WriteNullValue();
+            }
+            """);
+        Assert.Equal(wireType, (string?)list["type"]);
+        Assert.Null(list["items"]);
+        Assert.Null(list["x-kubernetes-list-type"]);
+        Assert.Null(list["x-kubernetes-list-map-keys"]);
+    }
+
+    [Fact]
+    public void UnrelatedConditionTypesKeepTheirOwnSchema()
+    {
+        var status = Status("public List<V1Condition>? Conditions { get; set; }",
+            "public class V1Condition { public string? Type { get; set; } }");
+        var list = status["properties"]!["conditions"]!;
+        Assert.Null(list["x-kubernetes-list-type"]);
+        Assert.Null(list["items"]!["required"]);
+    }
+
     // --- C1: unresolved types ---
 
     [Theory]

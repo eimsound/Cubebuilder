@@ -233,8 +233,8 @@ internal sealed class ApplyConfigurationSchema
         }
         if (TypeShapes.TryGetSequenceElementType(type, out var element))
         {
-            var listType = property?.ListType ?? validation?.ListType;
-            var keys = property?.ListMapKeys.Count > 0 ? property.ListMapKeys : validation?.ListMapKeys;
+            if ((property?.Type ?? validation?.Type) == "object") return Untyped(topology);
+            var (listType, keys) = ListTopology.Resolve(member, property, validation?.ListType, validation?.ListMapKeys);
             if (listType == "map" && keys is not { Count: > 0 })
                 throw new SchemaSite(member?.Symbol ?? type, member?.Name ?? fullName)
                     .Error("missing map keys for listType=map. Specify at least one listMapKey.");

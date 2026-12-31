@@ -70,6 +70,14 @@ cubebuilder create api --group platform --version v1 --kind Widget --resource=fa
 
 命令会直接注册类型，跳过 Make。如果只需注册类型，传入 `--controller=false`。每个外部 API 都要使用不同的 CLR 类型。类型需要包含 Kubernetes 元数据，并支持通过源码生成器实现序列化。Webhook 文件、注册代码和路由都使用包含域名的完整组名，例如 `platform.acme.io`。
 
+## CRD 的状态和条件
+
+`crd` 和 `schemapatch` 默认将根对象 `status` 下的直接字段设为可选，即使对应的 C# 成员不可为空。这样，一个控制器可以先[写入部分状态](server-side-apply.md)，其他控制器随后再写入各自管理的字段。通过 C# `required`、`[JsonRequired]`、`[Required]` 或字段级、目录级校验标记显式声明的必填要求仍然生效。`spec`、嵌套对象和列表项中的字段沿用原有规则。
+
+如果 JSON 数组的字段名为 `conditions`，元素类型为 `k8s.Models.V1Condition`，生成 CRD 和提取 ApplyConfiguration 时都默认以 `type` 为映射列表的键。这样，不同控制器可以分别管理各个条件。只指定 `+listType=map` 会保留默认键，只指定 `+listMapKey=reason` 会将键改为 `reason`。使用 `[KubebuilderValidation(ListType = "atomic")]` 后，Kubernetes 会按整个列表管理字段所有权。如果转换器决定了列表的 JSON 表示形式，或标记将字段改为非数组类型，则不应用这些默认值。
+
+每个 `V1Condition` 都必须包含 `lastTransitionTime`、`message`、`reason`、`status` 和 `type`。`message` 可以是空字符串，`observedGeneration` 可省略。
+
 ## 更新已有 CRD 的模式定义
 
 如果你自己维护 CRD 文件，可以用 `schemapatch` 更新模式定义。先把结果写入单独的目录，方便对比改动。下例使用项目内的 C# 生成器。如果已将它加入 `PATH`，请把 `bin/controller-gen` 替换为 `controller-gen`。
