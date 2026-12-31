@@ -2,16 +2,16 @@
 
 [简体中文](zh/cli.md)
 
-Use the `cli` variable from [Getting started](getting-started.md). Run `init` in a new directory. Run the other commands in the operator directory that contains `PROJECT`.
+Install `cubebuilder` from [Getting started](getting-started.md). Run `init` in a new directory. Run the other commands in the operator directory that contains `PROJECT`.
 
 ## Set project defaults
 
 ```bash
-"$cli" init --domain example.io --project-name cache-operator \
+cubebuilder init --domain example.io --project-name cache-operator \
   --owner "Example" --fetch-deps=false
 ```
 
-By default, `init` runs `dotnet restore`. With `--fetch-deps=false`, configure your NuGet sources and run `dotnet restore CacheOperator.slnx` yourself. If your feed contains a different version, pass `--runtime-version` to `init`. The CLI uses that version for `Cubebuilder.KubeMachinery`, `Cubebuilder.ControllerRuntime` and the Makefile's `CONTROLLER_GEN_VERSION`. The default is `0.1.0`.
+By default, `init` runs `dotnet restore`. With `--fetch-deps=false`, configure your NuGet sources and run `dotnet restore CacheOperator.slnx` yourself. If your feed contains a different version, pass `--runtime-version` to `init`. The CLI uses that version for `Cubebuilder.KubeMachinery`, `Cubebuilder.ControllerRuntime` and the Makefile's `CONTROLLER_GEN_VERSION` (defaulting to the running CLI version).
 
 The default `--license apache2` writes an Apache-2.0 header to `hack/boilerplate.cs.txt`. Use `--owner` for the copyright holder or `--license none` to omit the header. A custom `--license-file` takes precedence over `--license`. Supply a C# block comment enclosed in `/*` and `*/`.
 
@@ -24,7 +24,7 @@ A new API is namespaced by default. Use `create api --namespaced=false` for a cl
 Before adding a second local API group, run the following command. For a new project, you can pass `--multigroup` to `init` instead.
 
 ```bash
-"$cli" edit --multigroup
+cubebuilder edit --multigroup
 ```
 
 ## Generate code and manifests
@@ -46,8 +46,8 @@ The Makefile uses `controller-gen` on `PATH` or installs `Cubebuilder.Controller
 Suppose `cache/v1` already defines `Memcached`. Add another version without a second controller, then use `v1` as the conversion hub.
 
 ```bash
-"$cli" create api --group cache --version v1beta1 --kind Memcached --controller=false
-"$cli" create webhook --group cache --version v1 --kind Memcached \
+cubebuilder create api --group cache --version v1beta1 --kind Memcached --controller=false
+cubebuilder create webhook --group cache --version v1 --kind Memcached \
   --conversion --spoke v1beta1
 make manifests
 ```
@@ -59,13 +59,13 @@ A multi-version CRD needs exactly one storage version. The conversion command ma
 To watch a built-in type, supply its group, version and kind. For example, this creates a controller for Kubernetes ConfigMaps.
 
 ```bash
-"$cli" create api --group core --version v1 --kind ConfigMap --resource=false
+cubebuilder create api --group core --version v1 --kind ConfigMap --resource=false
 ```
 
 For an external API, specify the C# namespace and API domain. If a NuGet package provides the type, include its package ID and version. Replace the example values with your own.
 
 ```bash
-"$cli" create api --group platform --version v1 --kind Widget --resource=false \
+cubebuilder create api --group platform --version v1 --kind Widget --resource=false \
   --external-api-path Acme.Platform.V1 --external-api-domain acme.io \
   --external-api-module Acme.ExternalApi@1.0.0
 ```
@@ -90,7 +90,7 @@ The generator validates inputs before writing. A filesystem error can still leav
 To inspect what the CLI would generate from `PROJECT`, choose an empty output directory.
 
 ```bash
-"$cli" alpha generate --output-dir ../replayed
+cubebuilder alpha generate --output-dir ../replayed
 ```
 
 Without `--output-dir`, the CLI regenerates files in place and can overwrite manual edits. Commit your changes first. If you used `init --runtime-version`, check the package references and `CONTROLLER_GEN_VERSION` after replay. The CLI uses the default version again. For Helm projects, [refresh the manifest bundle](plugins.md) before replay.
@@ -98,8 +98,8 @@ Without `--output-dir`, the CLI regenerates files in place and can overwrite man
 To merge regenerated files with your changes, start on a Git branch with a clean working tree. Choose an unused branch name for the result.
 
 ```bash
-"$cli" alpha update --output-branch upgraded --dry-run
-"$cli" alpha update --output-branch upgraded
+cubebuilder alpha update --output-branch upgraded --dry-run
+cubebuilder alpha update --output-branch upgraded
 ```
 
 The three-way merge uses `cliVersion` in `PROJECT` as the starting version and the running CLI as the target. Place any other required executable at `$CUBEBUILDER_BINARY_DIR/cubebuilder-<version>`. The dry run prints the plan before checking for those binaries. Review conflicts before using `--force`, which can replace an existing output branch and commit conflict markers.

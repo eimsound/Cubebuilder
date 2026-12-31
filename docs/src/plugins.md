@@ -2,14 +2,14 @@
 
 [简体中文](zh/plugins.md)
 
-Run these examples in a project created with `cubebuilder init`. The [quick start](getting-started.md) sets `"$cli"` to the Cubebuilder executable.
+Run these examples in a project created with `cubebuilder init`. See [Getting started](getting-started.md) to install `cubebuilder`.
 
 ## Manage a Deployment with Deploy Image
 
 Use Deploy Image when each custom resource should manage a Deployment. This example creates a `Worker` API and a controller that runs Redis. Start with a project that has no `Worker` API in the `cache` group.
 
 ```bash
-"$cli" create api --plugins=deploy-image/v1-alpha \
+cubebuilder create api --plugins=deploy-image/v1-alpha \
   --group cache --version v1 --kind Worker \
   --image=redis:7 --image-container-port=6379
 ```
@@ -26,7 +26,7 @@ After editing an API or changing a Kustomize overlay, regenerate the manifests a
 
 ```bash
 make manifests
-"$cli" edit --plugins=helm/v2-alpha
+cubebuilder edit --plugins=helm/v2-alpha
 helm lint dist/chart
 helm template demo dist/chart
 ```
@@ -38,7 +38,7 @@ Each run replaces the generated resource directories under `dist/chart/templates
 To supply your own bundle, save it under a different name than `dist/install.yaml`. The following command reads an existing file and writes the chart to `charts/chart/`.
 
 ```bash
-"$cli" edit --plugins=helm/v2-alpha \
+cubebuilder edit --plugins=helm/v2-alpha \
   --manifests=dist/custom.yaml --output-dir=charts
 ```
 
@@ -60,7 +60,7 @@ It also rewrites images in `ephemeralContainers`. For exec or container plugins,
 ## Generate Grafana dashboards
 
 ```bash
-"$cli" edit --plugins=grafana/v1-alpha
+cubebuilder edit --plugins=grafana/v1-alpha
 ```
 
 Import `grafana/controller-runtime-metrics.json` and `grafana/controller-resources-metrics.json` into Grafana. Use a Prometheus data source that collects the corresponding metrics. For custom panels, edit `grafana/custom-metrics/config.yaml` and rerun the command. With valid metric entries, the plugin writes `grafana/custom-metrics/custom-metrics-dashboard.json`.
@@ -68,7 +68,7 @@ Import `grafana/controller-runtime-metrics.json` and `grafana/controller-resourc
 ## Schedule project updates
 
 ```bash
-"$cli" edit --plugins=autoupdate/v1-alpha
+cubebuilder edit --plugins=autoupdate/v1-alpha
 ```
 
 Review `.github/workflows/auto_update.yml` before enabling it. The scheduled job runs `alpha update --force --push` with permission to write branches and issues. The job installs only the current CLI. For a cross-version update, make the old CLI available to the runner as described in the [upgrade instructions](cli.md).

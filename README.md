@@ -6,6 +6,7 @@
 
 <p align="center">
   <a href="https://github.com/eimsound/Cubebuilder/actions/workflows/ci.yml"><img src="https://github.com/eimsound/Cubebuilder/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI on main"></a>
+  <a href="https://www.nuget.org/packages/Cubebuilder"><img src="https://img.shields.io/nuget/vpre/Cubebuilder.svg" alt="NuGet"></a>
 </p>
 
 <p align="center">
@@ -21,20 +22,17 @@ Define a custom resource in C# and write a controller that reconciles it. The CL
 
 ## Getting started
 
-Cubebuilder is in pre-release development. The [quick start](docs/src/getting-started.md) builds the CLI and NuGet packages from this checkout. It walks through a `Memcached` API and its tests without a Kubernetes cluster.
-
-To inspect the generated project first, use the .NET 11 SDK and Bash. Run these commands at the root of the repository.
+Pre-release packages are published on [NuGet.org](https://www.nuget.org/packages?q=Cubebuilder). Install the CLI with the .NET 11 SDK and scaffold an operator in an empty directory.
 
 ```bash
-dotnet build Cubebuilder/Cubebuilder.csproj
-cli="$PWD/Cubebuilder/bin/Debug/net11.0/cubebuilder"
-cd "$(mktemp -d)"
+dotnet tool install --global Cubebuilder --prerelease
+mkdir demo-operator && cd demo-operator
 
-"$cli" init --domain example.io --project-name demo-operator --fetch-deps=false
-"$cli" create api --group cache --version v1 --kind Memcached --make=false
+cubebuilder init --domain example.io --project-name demo-operator
+cubebuilder create api --group cache --version v1 --kind Memcached
 ```
 
-Open `Api/V1/Memcached.cs` to edit the resource and `Controllers/MemcachedReconciler.cs` to implement the controller. These commands defer package restore and code generation. Follow the [quick start](docs/src/getting-started.md) in a fresh directory for a buildable project.
+Open `Api/V1/Memcached.cs` to edit the resource and `Controllers/MemcachedReconciler.cs` to implement the controller. The [quick start](docs/src/getting-started.md) walks through webhooks, manifest generation and running the tests without a Kubernetes cluster.
 
 ## Documentation
 
@@ -45,9 +43,9 @@ Open `Api/V1/Memcached.cs` to edit the resource and `Controllers/MemcachedReconc
 
 ## Use the libraries
 
-You can use [ControllerRuntime](ControllerRuntime/) in an existing .NET project to run controllers, watch resources and serve webhooks. [KubeMachinery](KubeMachinery/) provides the Kubernetes types, schemes and codecs used by the runtime. See [clients and wire formats](docs/src/runtime.md) for an example that watches a second cluster.
+You can install [`Cubebuilder.ControllerRuntime`](https://www.nuget.org/packages/Cubebuilder.ControllerRuntime) ([ControllerRuntime](ControllerRuntime/)) in an existing .NET project to run controllers, watch resources and serve webhooks. [`Cubebuilder.KubeMachinery`](https://www.nuget.org/packages/Cubebuilder.KubeMachinery) ([KubeMachinery](KubeMachinery/)) provides the Kubernetes types, schemes and codecs used by the runtime. See [clients and wire formats](docs/src/runtime.md) for an example that watches a second cluster.
 
-[ControllerTools](ControllerTools/) runs at build time. It supports C# attributes and `+kubebuilder` marker comments. For projects that maintain their own CRD manifests, [`schemapatch`](docs/src/cli.md#patch-existing-crd-schemas) updates the schemas in place or writes a separate copy.
+[`Cubebuilder.ControllerTools`](https://www.nuget.org/packages/Cubebuilder.ControllerTools) ([ControllerTools](ControllerTools/)) and the [`Cubebuilder.ControllerTools.Cli`](https://www.nuget.org/packages/Cubebuilder.ControllerTools.Cli) (`controller-gen`) tool run at build time. They support C# attributes and `+kubebuilder` marker comments. For projects that maintain their own CRD manifests, [`schemapatch`](docs/src/cli.md#patch-existing-crd-schemas) updates the schemas in place or writes a separate copy.
 
 ## Contributing
 

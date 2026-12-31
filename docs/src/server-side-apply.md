@@ -6,12 +6,12 @@ Use server-side apply to manage specific fields on a Kubernetes object. For exam
 
 ## Generate builders for a custom resource
 
-Follow [Build an operator](getting-started.md) through the NuGet configuration step in a fresh workspace. In the directory containing `NuGet.Config`, create an `apply-demo` project and a `Worker` API.
+With `cubebuilder` installed (see [Build an operator](getting-started.md)), create an empty directory and scaffold an `apply-demo` project with a `Worker` API.
 
 ```bash
-"$cli" init --domain example.io --project-name apply-demo
+cubebuilder init --domain example.io --project-name apply-demo
 export CONTROLLER_GEN="$PWD/bin/controller-gen"
-"$cli" create api --group cache --version v1 --kind Worker --ssa
+cubebuilder create api --group cache --version v1 --kind Worker --ssa
 make manifests
 ```
 

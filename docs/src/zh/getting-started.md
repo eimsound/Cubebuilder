@@ -6,58 +6,28 @@
 
 本例使用 Linux 路径。请准备 Bash、Git、GNU Make 和 .NET 11 SDK，确保 NuGet 能获取依赖包和运行时包。只有最后可选的原生发布步骤需要本机链接器。
 
-## 构建命令行工具和包
+## 安装命令行工具
 
-从 [Cubebuilder 源码](https://github.com/eimsound/Cubebuilder)根目录开始。首个版本发布前，需要在本地打包。请在同一个终端中依次执行下列命令。
-
-```bash
-root=$PWD
-workspace=$(mktemp -d)
-mkdir -p "$workspace/feed" "$workspace/operator"
-dotnet build Cubebuilder/Cubebuilder.csproj -m:1 -nr:false -warnaserror
-cli="$root/Cubebuilder/bin/Debug/net11.0/cubebuilder"
-"$cli" version
-
-for pkg in KubeMachinery ControllerRuntime ControllerTools.Cli; do
-  dotnet pack "$pkg" -c Release -o "$workspace/feed" -m:1 -nr:false -warnaserror
-done
-cd "$workspace/operator"
-```
-
-请把 Operator 项目放在 Cubebuilder 仓库之外，否则它会继承仓库的集中包版本设置，还原依赖时可能出现 `NU1008`。如果需要长期保留示例，请将整个工作目录移到固定位置，并同步修改 `NuGet.Config` 中的绝对路径。
-
-## 设置 NuGet 包源
-
-在新建的 Operator 目录中执行下面的命令。NuGet 会从本地包源获取两个库和 C# 生成器，从 nuget.org 获取其他依赖。如果设置过 `NUGET_PACKAGES`，先在当前终端取消它，让项目使用独立的包缓存。
+从 NuGet.org 安装 `cubebuilder` 全局工具，并新建一个空目录存放 Operator 项目。
 
 ```bash
-cat > NuGet.Config <<EOF
-<configuration>
-  <config><add key="globalPackagesFolder" value="$workspace/packages" /></config>
-  <packageSources>
-    <clear />
-    <add key="workspace" value="$workspace/feed" />
-    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
-  </packageSources>
-  <packageSourceMapping>
-    <packageSource key="workspace">
-      <package pattern="Cubebuilder.*" />
-    </packageSource>
-    <packageSource key="nuget.org"><package pattern="*" /></packageSource>
-  </packageSourceMapping>
-</configuration>
-EOF
+dotnet tool install --global Cubebuilder --prerelease
+cubebuilder version
+
+mkdir demo-operator && cd demo-operator
 ```
+
+请确保 `~/.dotnet/tools` 已加入 `PATH`。如果你要测试尚未发布的本地源码，可将类库和 CLI 打包到本地包源，并在需要时通过 `--runtime-version` 指定版本。
 
 ## 创建 API 和 Webhook
 
-`init` 会还原项目依赖。首次运行时，Make 会将 .NET 版 `controller-gen` 安装到 `bin/`。指定 `CONTROLLER_GEN` 可以避免误用 `PATH` 中同名的 Go 工具。
+`init` 会按当前 CLI 的版本从 NuGet.org 还原 `Cubebuilder.KubeMachinery` 和 `Cubebuilder.ControllerRuntime`。首次运行 Make 时，它会自动把 `Cubebuilder.ControllerTools.Cli`（`controller-gen`）安装到 `bin/`。指定 `CONTROLLER_GEN` 可以避免误用 `PATH` 中同名的 Go 工具。
 
 ```bash
-"$cli" init --domain example.io --project-name demo-operator
+cubebuilder init --domain example.io --project-name demo-operator
 export CONTROLLER_GEN="$PWD/bin/controller-gen"
-"$cli" create api --group cache --version v1 --kind Memcached
-"$cli" create webhook --group cache --version v1 --kind Memcached \
+cubebuilder create api --group cache --version v1 --kind Memcached
+cubebuilder create webhook --group cache --version v1 --kind Memcached \
   --defaulting --programmatic-validation
 make manifests
 ```
@@ -92,4 +62,4 @@ make publish
 
 帮助命令会列出管理器支持的参数，不会启动控制器。启用 Webhook 后，管理器启动时需要连接 Kubernetes 并加载服务端证书。
 
-生成的 Dockerfile 使用 `mcr.microsoft.com/dotnet/runtime-deps:11.0-resolute-chiseled` 镜像，以非 root 用户运行 `/manager`。上文的临时包源路径只在本机有效。构建容器时，请确保构建阶段也能访问这些包。
+生成的 Dockerfile 使用 `mcr.microsoft.com/dotnet/runtime-deps:11.0-resolute-chiseled` 镜像，以非 root 用户运行 `/manager`，并在构建阶段从 NuGet.org 还原 Cubebuilder 依赖包。

@@ -9,7 +9,7 @@
 快速入门已经创建了变更和验证两种 Webhook。如果项目中只有 `cache.example.io/v1` API，在 Operator 目录下执行一次以下命令。
 
 ```bash
-"$cli" create webhook --group cache --version v1 --kind Memcached \
+cubebuilder create webhook --group cache --version v1 --kind Memcached \
   --defaulting --programmatic-validation
 ```
 
@@ -67,7 +67,7 @@ components:
 | `demo-operator-controller-manager` | Deployment 使用两个副本，设置 `maxUnavailable: 0`、`maxSurge: 1` 和 `minReadySeconds: 5`。 |
 | `demo-operator-controller-manager-pdb` | PodDisruptionBudget 设置 `minAvailable: 1`。 |
 
-该组件优先将两个 Pod 分散到不同节点。Kubernetes 仍可能把它们调度到同一节点。如果你使用 [Helm chart](plugins.md)，修改 Kustomize 配置后重新运行 `"$cli" edit --plugins=helm/v2-alpha`。
+该组件优先将两个 Pod 分散到不同节点。Kubernetes 仍可能把它们调度到同一节点。如果你使用 [Helm chart](plugins.md)，修改 Kustomize 配置后重新运行 `cubebuilder edit --plugins=helm/v2-alpha`。
 
 ## 通过 API 服务器验证准入行为
 

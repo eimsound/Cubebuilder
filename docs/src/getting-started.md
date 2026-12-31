@@ -6,58 +6,28 @@ Create a project named `demo-operator` with a namespaced resource called `Memcac
 
 Use Bash, Git, GNU Make and the .NET 11 SDK. NuGet needs access to the dependencies and runtime packs. You only need a native linker for the optional publish step. These commands use Linux paths.
 
-## Build the CLI and packages
+## Install the CLI
 
-Start at the root of a [Cubebuilder checkout](https://github.com/eimsound/Cubebuilder). Keep the same shell open throughout the guide. Until the first release, build the packages locally.
-
-```bash
-root=$PWD
-workspace=$(mktemp -d)
-mkdir -p "$workspace/feed" "$workspace/operator"
-dotnet build Cubebuilder/Cubebuilder.csproj -m:1 -nr:false -warnaserror
-cli="$root/Cubebuilder/bin/Debug/net11.0/cubebuilder"
-"$cli" version
-
-for pkg in KubeMachinery ControllerRuntime ControllerTools.Cli; do
-  dotnet pack "$pkg" -c Release -o "$workspace/feed" -m:1 -nr:false -warnaserror
-done
-cd "$workspace/operator"
-```
-
-Keep the operator outside the Cubebuilder checkout. A nested project inherits the repository's central package versions and can fail to restore with `NU1008`. To keep the example, move the whole workspace to a permanent location and update the absolute paths in `NuGet.Config`.
-
-## Configure package restore
-
-Run this in the new operator directory. The package mappings select your local copies of the two libraries and the C# generator. NuGet uses nuget.org for the other dependencies. If you set `NUGET_PACKAGES`, unset it in this shell so the isolated package cache takes effect.
+Install the `cubebuilder` .NET global tool from NuGet.org and create an empty directory for the operator.
 
 ```bash
-cat > NuGet.Config <<EOF
-<configuration>
-  <config><add key="globalPackagesFolder" value="$workspace/packages" /></config>
-  <packageSources>
-    <clear />
-    <add key="workspace" value="$workspace/feed" />
-    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
-  </packageSources>
-  <packageSourceMapping>
-    <packageSource key="workspace">
-      <package pattern="Cubebuilder.*" />
-    </packageSource>
-    <packageSource key="nuget.org"><package pattern="*" /></packageSource>
-  </packageSourceMapping>
-</configuration>
-EOF
+dotnet tool install --global Cubebuilder --prerelease
+cubebuilder version
+
+mkdir demo-operator && cd demo-operator
 ```
+
+Ensure `~/.dotnet/tools` is on your `PATH`. If you are testing an unreleased local checkout instead of NuGet packages, pack the libraries and CLI into a local feed and pass `--runtime-version` as needed.
 
 ## Create the API and webhooks
 
-`init` restores the project. Make installs the managed `controller-gen` tool in `bin/` on first use. The `CONTROLLER_GEN` setting avoids picking up the Go tool of the same name from your `PATH`.
+`init` restores `Cubebuilder.KubeMachinery` and `Cubebuilder.ControllerRuntime` from NuGet.org using the CLI's version. Make installs `Cubebuilder.ControllerTools.Cli` (`controller-gen`) in `bin/` on first use. Setting `CONTROLLER_GEN` avoids picking up the Go tool of the same name from your `PATH`.
 
 ```bash
-"$cli" init --domain example.io --project-name demo-operator
+cubebuilder init --domain example.io --project-name demo-operator
 export CONTROLLER_GEN="$PWD/bin/controller-gen"
-"$cli" create api --group cache --version v1 --kind Memcached
-"$cli" create webhook --group cache --version v1 --kind Memcached \
+cubebuilder create api --group cache --version v1 --kind Memcached
+cubebuilder create webhook --group cache --version v1 --kind Memcached \
   --defaulting --programmatic-validation
 make manifests
 ```
@@ -92,4 +62,4 @@ make publish
 
 The help output lists the manager's flags. It does not start the controller. Running the manager with webhooks enabled requires a Kubernetes connection and a serving certificate.
 
-The generated Dockerfile runs `/manager` as a non-root user in `mcr.microsoft.com/dotnet/runtime-deps:11.0-resolute-chiseled`. For a container build, make the packages available inside the build stage. The temporary host paths above exist only on your machine.
+The generated Dockerfile runs `/manager` as a non-root user in `mcr.microsoft.com/dotnet/runtime-deps:11.0-resolute-chiseled` and restores the Cubebuilder packages from NuGet.org during the build stage.

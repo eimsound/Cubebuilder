@@ -2,14 +2,14 @@
 
 [English](../plugins.md)
 
-下面的例子都在 `cubebuilder init` 创建的项目中运行。[快速入门](getting-started.md)中的 `"$cli"` 指向 Cubebuilder 可执行文件。
+下面的例子都在 `cubebuilder init` 创建的项目中运行。安装方式见[快速入门](getting-started.md)。
 
 ## 用 Deploy Image 管理 Deployment
 
 如果每个自定义资源实例都要管理一个 Deployment，可以使用 Deploy Image 插件。下例创建 `Worker` API 和运行 Redis 的控制器。请确认项目的 `cache` 组里还没有 `Worker` API。
 
 ```bash
-"$cli" create api --plugins=deploy-image/v1-alpha \
+cubebuilder create api --plugins=deploy-image/v1-alpha \
   --group cache --version v1 --kind Worker \
   --image=redis:7 --image-container-port=6379
 ```
@@ -26,7 +26,7 @@
 
 ```bash
 make manifests
-"$cli" edit --plugins=helm/v2-alpha
+cubebuilder edit --plugins=helm/v2-alpha
 helm lint dist/chart
 helm template demo dist/chart
 ```
@@ -38,7 +38,7 @@ helm template demo dist/chart
 要使用自己合并的清单，请将其保存在 `dist/install.yaml` 以外的路径。下例读取已有文件，把 chart 写入 `charts/chart/`。
 
 ```bash
-"$cli" edit --plugins=helm/v2-alpha \
+cubebuilder edit --plugins=helm/v2-alpha \
   --manifests=dist/custom.yaml --output-dir=charts
 ```
 
@@ -60,7 +60,7 @@ helm template demo dist/chart
 ## 生成 Grafana 仪表盘
 
 ```bash
-"$cli" edit --plugins=grafana/v1-alpha
+cubebuilder edit --plugins=grafana/v1-alpha
 ```
 
 将 `grafana/controller-runtime-metrics.json` 和 `grafana/controller-resources-metrics.json` 导入 Grafana，选择已采集相关指标的 Prometheus 数据源。要增加自定义面板，请编辑 `grafana/custom-metrics/config.yaml`，再运行一次命令。配置中有有效指标时，插件会生成 `grafana/custom-metrics/custom-metrics-dashboard.json`。
@@ -68,7 +68,7 @@ helm template demo dist/chart
 ## 定期更新项目
 
 ```bash
-"$cli" edit --plugins=autoupdate/v1-alpha
+cubebuilder edit --plugins=autoupdate/v1-alpha
 ```
 
 启用前请检查 `.github/workflows/auto_update.yml`。定时任务运行 `alpha update --force --push`，有权写入分支和 Issue。该任务只安装当前版本的 CLI。跨版本升级时，请按[升级说明](cli.md)给运行任务的机器准备旧版 CLI。

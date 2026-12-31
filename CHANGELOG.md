@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-preview.1 - 2026-12-31
 
-The first public release is in preparation. To try the current code, [build an operator from a local checkout](docs/src/getting-started.md).
+First pre-release published to NuGet.org under the `Cubebuilder*` package IDs (`Cubebuilder`, `Cubebuilder.Core`, `Cubebuilder.Plugins`, `Cubebuilder.KubeMachinery`, `Cubebuilder.ControllerRuntime`, `Cubebuilder.ControllerTools`, and `Cubebuilder.ControllerTools.Cli`). See the [quick start](docs/src/getting-started.md) to install the CLI and build an operator.
 
 ### Added
 

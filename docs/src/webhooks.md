@@ -9,7 +9,7 @@ Use the `demo-operator` project from [Getting started](getting-started.md). This
 The walkthrough already created both handlers. If your project only has the `cache.example.io/v1` API, run this command once in the operator directory.
 
 ```bash
-"$cli" create webhook --group cache --version v1 --kind Memcached \
+cubebuilder create webhook --group cache --version v1 --kind Memcached \
   --defaulting --programmatic-validation
 ```
 
@@ -67,7 +67,7 @@ Run `kustomize build config/default` and check the output. The following names a
 | `demo-operator-controller-manager` | The Deployment requests two replicas, `maxUnavailable: 0`, `maxSurge: 1` and `minReadySeconds: 5`. |
 | `demo-operator-controller-manager-pdb` | The disruption budget sets `minAvailable: 1`. |
 
-The component prefers different nodes for the two pods. Kubernetes can still schedule both on the same node. If you package a [Helm chart](plugins.md), rerun `"$cli" edit --plugins=helm/v2-alpha` after changing the overlay.
+The component prefers different nodes for the two pods. Kubernetes can still schedule both on the same node. If you package a [Helm chart](plugins.md), rerun `cubebuilder edit --plugins=helm/v2-alpha` after changing the overlay.
 
 ## Test admission through the API server
 

@@ -6,12 +6,12 @@
 
 ## 为自定义资源生成构建器
 
-在新的工作目录中按[创建 Operator](getting-started.md) 的步骤操作，完成 NuGet 包源配置后停下。在 `NuGet.Config` 所在的目录中，创建 `apply-demo` 项目和 `Worker` API。
+安装 `cubebuilder`（见[创建 Operator](getting-started.md)）后，在新的空目录中创建 `apply-demo` 项目和 `Worker` API。
 
 ```bash
-"$cli" init --domain example.io --project-name apply-demo
+cubebuilder init --domain example.io --project-name apply-demo
 export CONTROLLER_GEN="$PWD/bin/controller-gen"
-"$cli" create api --group cache --version v1 --kind Worker --ssa
+cubebuilder create api --group cache --version v1 --kind Worker --ssa
 make manifests
 ```
 

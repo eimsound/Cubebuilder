@@ -2,16 +2,16 @@
 
 [English](../cli.md)
 
-下文沿用[快速入门](getting-started.md)里的 `cli` 变量。请在新目录中运行 `init`，其他命令都在含有 `PROJECT` 文件的 Operator 目录中运行。
+请先按[快速入门](getting-started.md)安装 `cubebuilder`。在新目录中运行 `init`，其他命令都在含有 `PROJECT` 文件的 Operator 目录中运行。
 
 ## 设置项目默认值
 
 ```bash
-"$cli" init --domain example.io --project-name cache-operator \
+cubebuilder init --domain example.io --project-name cache-operator \
   --owner "Example" --fetch-deps=false
 ```
 
-`init` 默认运行 `dotnet restore`。上例用 `--fetch-deps=false` 跳过了这一步。配置好 NuGet 包源后，运行 `dotnet restore CacheOperator.slnx`。如果包源里的版本与默认值 `0.1.0` 不同，请在 `init` 时用 `--runtime-version` 指定版本。这个选项同时设置 `Cubebuilder.KubeMachinery`、`Cubebuilder.ControllerRuntime` 的包版本和 Makefile 里的 `CONTROLLER_GEN_VERSION`。
+`init` 默认运行 `dotnet restore`。上例用 `--fetch-deps=false` 跳过了这一步。配置好 NuGet 包源后，运行 `dotnet restore CacheOperator.slnx`。如果包源里的版本与当前 CLI 版本不同，请在 `init` 时用 `--runtime-version` 指定版本。这个选项同时设置 `Cubebuilder.KubeMachinery`、`Cubebuilder.ControllerRuntime` 的包版本和 Makefile 里的 `CONTROLLER_GEN_VERSION`。
 
 默认的 `--license apache2` 会把 Apache-2.0 文件头写入 `hack/boilerplate.cs.txt`。用 `--owner` 指定版权人，或用 `--license none` 省略文件头。要自定义文件头，请用 `--license-file` 指定一个文件，内容为以 `/*` 开头、`*/` 结尾的 C# 块注释。这个选项优先于 `--license`。
 
@@ -24,7 +24,7 @@
 添加第二个本地 API 组之前，先运行以下命令。新项目也可以在 `init` 时直接传入 `--multigroup`。
 
 ```bash
-"$cli" edit --multigroup
+cubebuilder edit --multigroup
 ```
 
 ## 生成代码和清单
@@ -46,8 +46,8 @@ Makefile 优先使用 `PATH` 里的 `controller-gen`，找不到时会把 `Cubeb
 假设项目里已有 `cache/v1` 版的 `Memcached`，可以复用现有控制器，添加另一个版本，并把 `v1` 指定为转换中心。
 
 ```bash
-"$cli" create api --group cache --version v1beta1 --kind Memcached --controller=false
-"$cli" create webhook --group cache --version v1 --kind Memcached \
+cubebuilder create api --group cache --version v1beta1 --kind Memcached --controller=false
+cubebuilder create webhook --group cache --version v1 --kind Memcached \
   --conversion --spoke v1beta1
 make manifests
 ```
@@ -59,13 +59,13 @@ make manifests
 通过组、版本和资源种类指定 Kubernetes 内置类型。下面的命令为 ConfigMap 创建控制器。
 
 ```bash
-"$cli" create api --group core --version v1 --kind ConfigMap --resource=false
+cubebuilder create api --group core --version v1 --kind ConfigMap --resource=false
 ```
 
 导入外部 API 时，请指定 C# 命名空间和 API 域名。如果类型来自 NuGet 包，还可以提供包名和版本。请把示例参数替换成自己的类型和包信息。
 
 ```bash
-"$cli" create api --group platform --version v1 --kind Widget --resource=false \
+cubebuilder create api --group platform --version v1 --kind Widget --resource=false \
   --external-api-path Acme.Platform.V1 --external-api-domain acme.io \
   --external-api-module Acme.ExternalApi@1.0.0
 ```
@@ -90,7 +90,7 @@ bin/controller-gen schemapatch:manifests=config/crd/bases,maxDescLen=0 \
 要查看命令行工具根据 `PROJECT` 生成的内容，请指定一个空目录。
 
 ```bash
-"$cli" alpha generate --output-dir ../replayed
+cubebuilder alpha generate --output-dir ../replayed
 ```
 
 省略 `--output-dir` 时，工具会在原目录重新生成文件，可能覆盖手动修改。请先提交改动。如果初始化时指定了 `--runtime-version`，重新生成后需要核对包引用和 `CONTROLLER_GEN_VERSION`，因为工具会重新使用默认版本。使用 Helm 的项目还需先[更新合并后的清单](plugins.md)。
@@ -98,8 +98,8 @@ bin/controller-gen schemapatch:manifests=config/crd/bases,maxDescLen=0 \
 要把新生成的文件和手动修改合并，请先切换到 Git 分支，确保工作区干净，再为合并结果选择一个尚未使用的分支名。
 
 ```bash
-"$cli" alpha update --output-branch upgraded --dry-run
-"$cli" alpha update --output-branch upgraded
+cubebuilder alpha update --output-branch upgraded --dry-run
+cubebuilder alpha update --output-branch upgraded
 ```
 
 三方合并默认用 `PROJECT` 里的 `cliVersion` 作为起始版本，当前运行的 CLI 版本作为目标版本。需要其他版本时，请将相应的可执行文件放到 `$CUBEBUILDER_BINARY_DIR/cubebuilder-<version>`。`--dry-run` 只显示计划，尚未检查这些文件是否存在。使用 `--force` 前请先检查冲突。该选项允许替换同名输出分支，也可能把冲突标记一并提交。
