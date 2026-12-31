@@ -1,7 +1,5 @@
 # Server-side apply
 
-[简体中文](zh/server-side-apply.md)
-
 Use server-side apply to manage specific fields on a Kubernetes object. For example, a controller can own `spec.foo` on a `Worker` and leave the other fields to different controllers. Kubernetes records field ownership in `metadata.managedFields`.
 
 ## Generate builders for a custom resource

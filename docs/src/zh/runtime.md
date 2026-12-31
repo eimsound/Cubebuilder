@@ -1,7 +1,5 @@
 # 客户端与序列化
 
-[English](../runtime.md)
-
 ## 选择客户端
 
 在日常调谐中使用 `manager.Client`。它从 informer 缓存读取有明确类型的对象，写入请求则直接发给 API 服务器。写入成功后，缓存可能仍然返回旧值。如果下一步操作依赖最新数据，用 `manager.ApiReader` 直接读取服务器上的对象。

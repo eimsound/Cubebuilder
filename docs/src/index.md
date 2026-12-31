@@ -1,7 +1,5 @@
 # Cubebuilder
 
-[简体中文](zh/index.md)
-
 Cubebuilder helps you write Kubernetes operators in C# on .NET 11. You define a resource and write the controller that reconciles it. Cubebuilder generates the Kubernetes manifests and the code that serializes your types under Native AOT.
 
 ## Your first operator

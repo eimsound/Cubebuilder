@@ -1,7 +1,5 @@
 # Clients and wire formats
 
-[简体中文](zh/runtime.md)
-
 ## Choose a client
 
 Use `manager.Client` for routine reconciliation. It reads typed objects through the informer cache and sends writes directly to the API server. A cached read can still return the previous value after a write. Use `manager.ApiReader` when the next decision needs a fresh read from the server.

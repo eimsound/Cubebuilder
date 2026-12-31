@@ -1,7 +1,5 @@
 # Cubebuilder 命令行
 
-[English](../cli.md)
-
 请先按[快速入门](getting-started.md)安装 `cubebuilder`。在新目录中运行 `init`，其他命令都在含有 `PROJECT` 文件的 Operator 目录中运行。
 
 ## 设置项目默认值

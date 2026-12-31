@@ -1,7 +1,5 @@
 # Plugins
 
-[简体中文](zh/plugins.md)
-
 Run these examples in a project created with `cubebuilder init`. See [Getting started](getting-started.md) to install `cubebuilder`.
 
 ## Manage a Deployment with Deploy Image

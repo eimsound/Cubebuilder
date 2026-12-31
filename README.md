@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/src/assets/cube.svg" width="80" alt="">
+  <img src="docs/overrides/assets/cube.svg" width="80" alt="">
 </p>
 
 <h1 align="center">Cubebuilder</h1>

@@ -1,7 +1,5 @@
 # 准入 Webhook
 
-[English](../webhooks.md)
-
 沿用[快速入门](getting-started.md)中的 `demo-operator` 项目，给 `Memcached.spec.foo` 设置默认值，再通过 Kubernetes API 验证。部署时启用双副本，减少滚动升级期间的准入请求失败。
 
 ## 设置默认值

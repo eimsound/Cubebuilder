@@ -1,7 +1,5 @@
 # Cubebuilder
 
-[English](../index.md)
-
 Cubebuilder 是一个基于 .NET 11 的 Kubernetes Operator 开发框架。你可以用 C# 定义资源，编写控制器来处理资源变化。Cubebuilder 会生成 Kubernetes 清单，以及 Native AOT 所需的序列化代码。
 
 ## 编写第一个 Operator

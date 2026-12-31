@@ -1,7 +1,5 @@
 # Admission webhooks
 
-[简体中文](zh/webhooks.md)
-
 Use the `demo-operator` project from [Getting started](getting-started.md). This guide sets a default for `Memcached.spec.foo`, checks it through the Kubernetes API and configures two replicas for rolling upgrades.
 
 ## Set a default

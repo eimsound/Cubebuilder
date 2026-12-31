@@ -1,7 +1,5 @@
 # 创建 Operator
 
-[English](../getting-started.md)
-
 在 `demo-operator` 项目中创建一种名为 `Memcached` 的命名空间级资源。生成的控制器会读取该资源。下一篇指南介绍如何更新它的状态。
 
 本例使用 Linux 路径。请准备 Bash、Git、GNU Make 和 .NET 11 SDK，确保 NuGet 能获取依赖包和运行时包。只有最后可选的原生发布步骤需要本机链接器。

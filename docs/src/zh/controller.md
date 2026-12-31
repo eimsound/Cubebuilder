@@ -1,7 +1,5 @@
 # 编写控制器
 
-[English](../controller.md)
-
 沿用[快速入门](getting-started.md)创建的 `Memcached` API，让控制器将 `spec.foo` 写入 `status.observedFoo`。这个字段只记录控制器读到的值，不能用来判断 Memcached 实例是否健康。
 
 ## 添加状态字段

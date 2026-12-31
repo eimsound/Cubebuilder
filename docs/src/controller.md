@@ -1,7 +1,5 @@
 # Write a controller
 
-[简体中文](zh/controller.md)
-
 Use the `Memcached` API from [Build an operator](getting-started.md). You'll make the controller copy `spec.foo` to `status.observedFoo`. The example records what the controller read. It makes no claim about the health of a Memcached instance.
 
 ## Add a status field

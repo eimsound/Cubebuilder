@@ -1,7 +1,5 @@
 # Cubebuilder CLI
 
-[简体中文](zh/cli.md)
-
 Install `cubebuilder` from [Getting started](getting-started.md). Run `init` in a new directory. Run the other commands in the operator directory that contains `PROJECT`.
 
 ## Set project defaults

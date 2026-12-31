@@ -1,7 +1,5 @@
 # 服务端应用
 
-[English](../server-side-apply.md)
-
 服务端应用（Server-Side Apply，简称 SSA）让控制器只管理 Kubernetes 对象中的指定字段。例如，一个控制器可以管理 `Worker` 的 `spec.foo`，把其余字段留给其他控制器。Kubernetes 在 `metadata.managedFields` 中记录每个字段的归属。
 
 ## 为自定义资源生成构建器

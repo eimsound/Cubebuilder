@@ -1,7 +1,5 @@
 # Build an operator
 
-[简体中文](zh/getting-started.md)
-
 Create a project named `demo-operator` with a namespaced resource called `Memcached`. The controller will read that resource. The next guide shows how to update its status.
 
 Use Bash, Git, GNU Make and the .NET 11 SDK. NuGet needs access to the dependencies and runtime packs. You only need a native linker for the optional publish step. These commands use Linux paths.

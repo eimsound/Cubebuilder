@@ -1,7 +1,5 @@
 # 插件
 
-[English](../plugins.md)
-
 下面的例子都在 `cubebuilder init` 创建的项目中运行。安装方式见[快速入门](getting-started.md)。
 
 ## 用 Deploy Image 管理 Deployment
