@@ -456,7 +456,7 @@ internal sealed class HelmChartCiWorkflowTemplate : TemplateBase
 
                   - name: Install controller-gen
                     run: |
-                      dotnet tool install --global ControllerTools.Cli
+                      dotnet tool install --global Cubebuilder.ControllerTools.Cli
                       echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
 
                   - name: Install kind

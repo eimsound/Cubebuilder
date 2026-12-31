@@ -6,6 +6,7 @@
     <IsAotCompatible>true</IsAotCompatible>
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>cubebuilder</ToolCommandName>
+    <IncludeSymbols>false</IncludeSymbols>
     <Description>Cubebuilder CLI - C#/.NET SDK for building Kubernetes APIs and Operators using CRDs.</Description>
   </PropertyGroup>
 

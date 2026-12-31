@@ -12,10 +12,16 @@ internal static class GeneratedOperator
         foreach (var reference in document.Descendants("PackageReference").ToList())
         {
             var name = reference.Attribute("Include")?.Value;
-            if (name is "KubeMachinery" or "ControllerRuntime")
+            var projectName = name switch
+            {
+                "Cubebuilder.KubeMachinery" => "KubeMachinery",
+                "Cubebuilder.ControllerRuntime" => "ControllerRuntime",
+                _ => null
+            };
+            if (projectName is not null)
             {
                 reference.ReplaceWith(new XElement("ProjectReference",
-                    new XAttribute("Include", Path.Combine(root, name, name + ".csproj"))));
+                    new XAttribute("Include", Path.Combine(root, projectName, projectName + ".csproj"))));
             }
         }
         fs.WriteAllText(project, document.ToString());

@@ -41,9 +41,7 @@ cat > NuGet.Config <<EOF
   </packageSources>
   <packageSourceMapping>
     <packageSource key="workspace">
-      <package pattern="KubeMachinery" />
-      <package pattern="ControllerRuntime" />
-      <package pattern="ControllerTools.Cli" />
+      <package pattern="Cubebuilder.*" />
     </packageSource>
     <packageSource key="nuget.org"><package pattern="*" /></packageSource>
   </packageSourceMapping>

@@ -11,7 +11,7 @@
   --owner "Example" --fetch-deps=false
 ```
 
-`init` 默认运行 `dotnet restore`。上例用 `--fetch-deps=false` 跳过了这一步。配置好 NuGet 包源后，运行 `dotnet restore CacheOperator.slnx`。如果包源里的版本与默认值 `0.1.0` 不同，请在 `init` 时用 `--runtime-version` 指定版本。这个选项同时设置 `KubeMachinery`、`ControllerRuntime` 的包版本和 Makefile 里的 `CONTROLLER_GEN_VERSION`。
+`init` 默认运行 `dotnet restore`。上例用 `--fetch-deps=false` 跳过了这一步。配置好 NuGet 包源后，运行 `dotnet restore CacheOperator.slnx`。如果包源里的版本与默认值 `0.1.0` 不同，请在 `init` 时用 `--runtime-version` 指定版本。这个选项同时设置 `Cubebuilder.KubeMachinery`、`Cubebuilder.ControllerRuntime` 的包版本和 Makefile 里的 `CONTROLLER_GEN_VERSION`。
 
 默认的 `--license apache2` 会把 Apache-2.0 文件头写入 `hack/boilerplate.cs.txt`。用 `--owner` 指定版权人，或用 `--license none` 省略文件头。要自定义文件头，请用 `--license-file` 指定一个文件，内容为以 `/*` 开头、`*/` 结尾的 C# 块注释。这个选项优先于 `--license`。
 
@@ -39,7 +39,7 @@
 
 修改类型后，先运行 `make generate` 更新 DeepCopy 方法和 JSON 元数据，再运行测试。打包或部署前，用 `make manifests` 更新 CRD、RBAC 和 Webhook 配置。`make publish` 会执行这两个目标。
 
-Makefile 优先使用 `PATH` 里的 `controller-gen`，找不到时会把 `ControllerTools.Cli` 安装到 `bin/`。如果你也安装了同名的 Go 工具，请把 `CONTROLLER_GEN` 设为 C# 生成器的可执行文件路径。
+Makefile 优先使用 `PATH` 里的 `controller-gen`，找不到时会把 `Cubebuilder.ControllerTools.Cli` 安装到 `bin/`。如果你也安装了同名的 Go 工具，请把 `CONTROLLER_GEN` 设为 C# 生成器的可执行文件路径。
 
 ## 添加版本转换 Webhook
 

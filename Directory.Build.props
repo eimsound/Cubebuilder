@@ -9,11 +9,20 @@
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <Authors>Cubebuilder Contributors</Authors>
     <Version>0.1.0</Version>
+    <PackageProjectUrl>https://github.com/eimsound/Cubebuilder</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/eimsound/Cubebuilder</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>kubernetes;k8s;operator;crd;kubebuilder;controller-runtime;controller-tools;native-aot</PackageTags>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
   </PropertyGroup>
   <ItemGroup>
     <None Include="$(MSBuildThisFileDirectory)LICENSE" Pack="true" PackagePath="" />
     <None Include="$(MSBuildThisFileDirectory)THIRD_PARTY_NOTICES.md" Pack="true" PackagePath="" />
+    <None Include="$(MSBuildThisFileDirectory)README.md" Pack="true" PackagePath="" />
   </ItemGroup>
 </Project>

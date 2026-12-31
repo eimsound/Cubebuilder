@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <PackageId>ControllerRuntime</PackageId>
+    <PackageId>Cubebuilder.ControllerRuntime</PackageId>
     <IsAotCompatible>true</IsAotCompatible>
     <Description>C# port of kubernetes-sigs/controller-runtime for building Kubernetes operators, controllers, informers, caches, leader election, metrics, healthz, and admission/conversion webhooks.</Description>
   </PropertyGroup>

@@ -235,7 +235,7 @@ public sealed class HelmPluginTests
         Assert.Contains("cert-manager", workflowYaml);
         Assert.Contains("actions/setup-dotnet@v4", workflowYaml);
         Assert.Contains("dotnet-version: '11.0.x'", workflowYaml);
-        var install = workflowYaml.IndexOf("dotnet tool install --global ControllerTools.Cli", StringComparison.Ordinal);
+        var install = workflowYaml.IndexOf("dotnet tool install --global Cubebuilder.ControllerTools.Cli", StringComparison.Ordinal);
         var addPath = workflowYaml.IndexOf("$GITHUB_PATH", StringComparison.Ordinal);
         var build = workflowYaml.IndexOf("make docker-build", StringComparison.Ordinal);
         Assert.True(install > workflowYaml.IndexOf("actions/setup-dotnet@v4", StringComparison.Ordinal)

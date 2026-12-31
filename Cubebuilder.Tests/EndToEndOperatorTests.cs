@@ -80,7 +80,7 @@ public sealed class LocalNuGetFeedFixture : IDisposable
                 <Version>1.0.0</Version>
               </PropertyGroup>
               <ItemGroup>
-                <PackageReference Include="KubeMachinery" Version="0.1.0" />
+                <PackageReference Include="Cubebuilder.KubeMachinery" Version="0.1.0" />
                 <PackageReference Include="KubernetesClient" Version="21.0.41" />
               </ItemGroup>
             </Project>
@@ -173,9 +173,7 @@ public sealed class LocalNuGetFeedFixture : IDisposable
               </packageSources>
               <packageSourceMapping>
                 <packageSource key="local-cubebuilder">
-                  <package pattern="KubeMachinery" />
-                  <package pattern="ControllerRuntime" />
-                  <package pattern="ControllerTools.Cli" />
+                  <package pattern="Cubebuilder.*" />
                   <package pattern="Acme.ExternalApi" />
                 </packageSource>
                 <packageSource key="local-nuget-cache"><package pattern="*" /></packageSource>
@@ -1403,8 +1401,8 @@ public sealed partial class EndToEndOperatorTests(LocalNuGetFeedFixture feed, IT
         var assets = File.ReadAllText(Path.Combine(operatorDir, "obj", "project.assets.json"));
         Assert.DoesNotContain("Microsoft.CodeAnalysis", assets, StringComparison.OrdinalIgnoreCase);
         var csprojText = File.ReadAllText(csprojPath);
-        Assert.Contains("""<PackageReference Include="KubeMachinery" Version="0.1.0" />""", csprojText, StringComparison.Ordinal);
-        Assert.Contains("""<PackageReference Include="ControllerRuntime" Version="0.1.0" />""", csprojText, StringComparison.Ordinal);
+        Assert.Contains("""<PackageReference Include="Cubebuilder.KubeMachinery" Version="0.1.0" />""", csprojText, StringComparison.Ordinal);
+        Assert.Contains("""<PackageReference Include="Cubebuilder.ControllerRuntime" Version="0.1.0" />""", csprojText, StringComparison.Ordinal);
         Assert.Contains("<PublishAot>true</PublishAot>", csprojText, StringComparison.Ordinal);
         Assert.Contains("<InvariantGlobalization>true</InvariantGlobalization>", csprojText, StringComparison.Ordinal);
 

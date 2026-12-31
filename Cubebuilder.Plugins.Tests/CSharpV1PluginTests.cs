@@ -190,8 +190,8 @@ public sealed class CSharpV1PluginTests
         Assert.Contains("<ImplicitUsings>enable</ImplicitUsings>", csproj);
         Assert.Contains("<PublishAot>true</PublishAot>", csproj);
         Assert.Contains("<InvariantGlobalization>true</InvariantGlobalization>", csproj);
-        Assert.Contains("<PackageReference Include=\"KubeMachinery\" Version=\"0.2.0\" />", csproj);
-        Assert.Contains("<PackageReference Include=\"ControllerRuntime\" Version=\"0.2.0\" />", csproj);
+        Assert.Contains("<PackageReference Include=\"Cubebuilder.KubeMachinery\" Version=\"0.2.0\" />", csproj);
+        Assert.Contains("<PackageReference Include=\"Cubebuilder.ControllerRuntime\" Version=\"0.2.0\" />", csproj);
         Assert.Contains("<PackageReference Include=\"KubernetesClient\" Version=\"21.0.41\" />", csproj);
         Assert.Contains("<DefaultItemExcludes>$(DefaultItemExcludes);Tests/**</DefaultItemExcludes>", csproj);
 
@@ -1522,7 +1522,7 @@ public sealed class CSharpV1PluginTests
 
             var calls = await Run(true);
             Assert.Contains("build MyOperator.slnx", calls);
-            Assert.Contains("tool install ControllerTools.Cli", calls);
+            Assert.Contains("tool install Cubebuilder.ControllerTools.Cli", calls);
             Assert.DoesNotContain("tool install", await Run(true, "test"));
             Assert.DoesNotContain("delete cluster", await Run(false, "test-e2e", "EXISTING=demo", "RESULT=1"));
             foreach (var result in new[] { 0, 1 })

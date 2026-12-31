@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <PackageId>ControllerTools</PackageId>
+    <PackageId>Cubebuilder.ControllerTools</PackageId>
     <Description>Roslyn-powered C# port of kubernetes-sigs/controller-tools for generating Kubernetes CRD, RBAC, Webhook manifests and C# DeepCopy code from C# operator sources.</Description>
   </PropertyGroup>
 

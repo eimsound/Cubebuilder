@@ -2,9 +2,10 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <AssemblyName>controller-gen</AssemblyName>
-    <PackageId>ControllerTools.Cli</PackageId>
+    <PackageId>Cubebuilder.ControllerTools.Cli</PackageId>
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>controller-gen</ToolCommandName>
+    <IncludeSymbols>false</IncludeSymbols>
     <Description>CLI entry point for ControllerTools (controller-gen) generating Kubernetes CRD, RBAC, Webhook YAML manifests and C# DeepCopy code.</Description>
   </PropertyGroup>
 

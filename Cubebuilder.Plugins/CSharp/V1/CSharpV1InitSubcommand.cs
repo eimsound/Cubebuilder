@@ -115,7 +115,7 @@ public sealed class CSharpV1InitSubcommand : IInitSubcommand
         flags.AddString(
             "runtime-version",
             defaultValue: CSharpPluginConstants.DefaultRuntimeVersion,
-            description: "NuGet package version for KubeMachinery and ControllerRuntime",
+            description: "NuGet package version for Cubebuilder.KubeMachinery and Cubebuilder.ControllerRuntime",
             onSet: v => _runtimeVersion = string.IsNullOrWhiteSpace(v) ? CSharpPluginConstants.DefaultRuntimeVersion : v.Trim());
     }
 

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Reflection;
 using System.Text.Json.Nodes;
 using ControllerTools.ApplyConfiguration;
 using ControllerTools.DeepCopy;
@@ -15,8 +16,23 @@ namespace ControllerTools.Cli;
 /// </summary>
 public static class ControllerGenCli
 {
-    public static string Version =>
-        typeof(ControllerGenCli).Assembly.GetName().Version?.ToString(3) ?? "0.1.0";
+    public static string Version { get; } = ResolveVersion();
+
+    private static string ResolveVersion()
+    {
+        var assembly = typeof(ControllerGenCli).Assembly;
+        var infoVer = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+        if (!string.IsNullOrWhiteSpace(infoVer))
+        {
+            var semVer = infoVer.Split('+', 2)[0];
+            if (!string.IsNullOrWhiteSpace(semVer))
+            {
+                return semVer;
+            }
+        }
+
+        return assembly.GetName().Version?.ToString(3) ?? "0.1.0";
+    }
 
     public static int Run(
         string[] args,

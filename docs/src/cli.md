@@ -11,7 +11,7 @@ Use the `cli` variable from [Getting started](getting-started.md). Run `init` in
   --owner "Example" --fetch-deps=false
 ```
 
-By default, `init` runs `dotnet restore`. With `--fetch-deps=false`, configure your NuGet sources and run `dotnet restore CacheOperator.slnx` yourself. If your feed contains a different version, pass `--runtime-version` to `init`. The CLI uses that version for `KubeMachinery`, `ControllerRuntime` and the Makefile's `CONTROLLER_GEN_VERSION`. The default is `0.1.0`.
+By default, `init` runs `dotnet restore`. With `--fetch-deps=false`, configure your NuGet sources and run `dotnet restore CacheOperator.slnx` yourself. If your feed contains a different version, pass `--runtime-version` to `init`. The CLI uses that version for `Cubebuilder.KubeMachinery`, `Cubebuilder.ControllerRuntime` and the Makefile's `CONTROLLER_GEN_VERSION`. The default is `0.1.0`.
 
 The default `--license apache2` writes an Apache-2.0 header to `hack/boilerplate.cs.txt`. Use `--owner` for the copyright holder or `--license none` to omit the header. A custom `--license-file` takes precedence over `--license`. Supply a C# block comment enclosed in `/*` and `*/`.
 
@@ -39,7 +39,7 @@ Before adding a second local API group, run the following command. For a new pro
 
 After editing a type, run `make generate` to refresh DeepCopy methods and JSON metadata before testing. Run `make manifests` to refresh CRDs, RBAC and webhook configurations before packaging or deploying. `make publish` runs both targets.
 
-The Makefile uses `controller-gen` on `PATH` or installs `ControllerTools.Cli` in `bin/`. If you also use the Go tool with the same name, point `CONTROLLER_GEN` at the C# executable.
+The Makefile uses `controller-gen` on `PATH` or installs `Cubebuilder.ControllerTools.Cli` in `bin/`. If you also use the Go tool with the same name, point `CONTROLLER_GEN` at the C# executable.
 
 ## Add a conversion webhook
 
