@@ -22,7 +22,7 @@ internal sealed class FakeSmdSchemas
     private readonly Dictionary<GroupVersionKind, VersionSchema> _registered = [];
     private readonly Dictionary<GroupVersionKind, (string Name, VersionSchema Schema)> _installed = [];
 
-    internal sealed record VersionSchema(GroupVersionKind Gvk, ParseableType Type, bool Status);
+    internal sealed record VersionSchema(GroupVersionKind Gvk, ParseableType? Type, bool Status, ScaleSubresource? Scale);
 
     internal void Register(JsonObject crd)
     {
@@ -42,14 +42,16 @@ internal sealed class FakeSmdSchemas
     private VersionSchema? Find(GroupVersionKind gvk) =>
         _installed.TryGetValue(gvk, out var entry) ? entry.Schema : _registered.GetValueOrDefault(gvk);
 
+    internal ScaleSubresource? Scale(GroupVersionKind gvk) => Find(gvk)?.Scale;
+
     internal bool HasStatus(GroupVersionKind gvk) => Find(gvk)?.Status == true;
 
     internal bool AllowsStatus(GroupVersionKind gvk) =>
-        Find(gvk)?.Type.TypeRef.Map is not { ElementType: null } root || root.FindField("status") is not null;
+        Find(gvk)?.Type?.TypeRef.Map is not { ElementType: null } root || root.FindField("status") is not null;
 
     internal (ParseableType Type, bool DeducedMapMembership) Resolve(GroupVersionKind gvk, ApplySchema schema)
     {
-        if (Find(gvk) is { } version) return (version.Type, false);
+        if (Find(gvk)?.Type is { } registered) return (registered, false);
         // The wire model carries the exact Go package name even for groups
         // such as rbac.authorization.k8s.io and internal.apiserver.k8s.io.
         var name = gvk.Group switch
@@ -75,10 +77,18 @@ internal sealed class FakeSmdSchemas
         var result = new List<VersionSchema>();
         foreach (var version in versions.OfType<JsonObject>())
         {
-            if (version["name"]?.ToString() is not { Length: > 0 } name ||
-                version["schema"]?["openAPIV3Schema"] is not JsonObject root) continue;
-            var type = new ParseableType(BuiltIns, OpenApi(root, root: true));
-            result.Add(new(new(group, name, kind), type, version["subresources"]?["status"] is not null));
+            if (version["name"]?.ToString() is not { Length: > 0 } name) continue;
+            var subresources = version["subresources"];
+            var scale = subresources?["scale"] is JsonObject paths
+                ? ScaleSubresource.FromPaths(ReadString(paths["specReplicasPath"], "specReplicasPath"),
+                    ReadString(paths["statusReplicasPath"], "statusReplicasPath"),
+                    paths["labelSelectorPath"] is { } selector ? ReadString(selector, "labelSelectorPath") : null)
+                : null;
+            var root = version["schema"]?["openAPIV3Schema"] as JsonObject;
+            if (root is null && scale is null) continue;
+            // Subresource paths alone must not displace the CLR merge contract.
+            var type = root is null ? null : new ParseableType(BuiltIns, OpenApi(root, root: true));
+            result.Add(new(new(group, name, kind), type, subresources?["status"] is not null, scale));
         }
         return [.. result];
     }

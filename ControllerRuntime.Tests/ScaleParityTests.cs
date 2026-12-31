@@ -55,10 +55,39 @@ public sealed class ScaleParityTests
     private static async Task Conflict(Func<Task> operation) =>
         Assert.Equal("Conflict", (await Assert.ThrowsAsync<KubeApiException>(operation)).Reason);
 
+    private sealed class UnexpectedPatch : IPatch
+    {
+        public PatchType Type => PatchType.MergePatch;
+        public byte[] Data(k8s.IKubernetesObject<V1ObjectMeta> obj) =>
+            throw new InvalidOperationException("Invalid body reached patch callback.");
+    }
+
+    [Fact]
+    public async Task ScaleRejectsWrongBodyKindBeforeCallingCustomPatch()
+    {
+        var parent = Deployment();
+        var client = InMemoryFakeClient.Builder().WithObjects(parent).Build();
+        var wrong = UnstructuredObject.FromJson("""{"apiVersion":"v1","kind":"Pod"}""");
+        var error = await Assert.ThrowsAsync<KubeApiException>(() =>
+            client.SubResource("scale").PatchAsync(parent, wrong, new UnexpectedPatch()));
+        Assert.Equal("Invalid", error.Reason);
+    }
+
+    [Theory]
+    [InlineData("""{"spec":null}""")]
+    [InlineData("""{"spec":{"replicas":null}}""")]
+    public async Task ScaleUpdateDecodesExplicitNullAsZero(string json)
+    {
+        var parent = Deployment();
+        var client = InMemoryFakeClient.Builder().WithObjects(parent).Build();
+        await client.SubResource("scale").UpdateAsync(parent, UnstructuredObject.FromJson(json));
+        Assert.Equal(0, (await client.GetAsync<V1Deployment>(new("ns", "a"))).Spec.Replicas);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task UpdateChecksOnlyParentVersionAndPatchChecksOnlyPayload(bool rawBody)
+    public async Task ScaleChecksWirePreconditionsOnUpdateAndPatch(bool rawBody)
     {
         var parent = Deployment();
         var client = InMemoryFakeClient.Builder().WithObjects(parent).Build();
@@ -71,19 +100,27 @@ public sealed class ScaleParityTests
         var body = new V1Scale { Spec = new() { Replicas = 10 } };
         var raw = UnstructuredObject.FromJson("""{"spec":{"replicas":10}}""");
         Task Update(V1Deployment target) => rawBody ? scale.UpdateAsync(target, raw) : scale.UpdateAsync(target, body);
-        await Conflict(() => Update(stale));
-        Assert.Equal(14, (await client.GetAsync<V1Deployment>(new("ns", "a"))).Spec.Replicas);
-        body.Metadata = new() { ResourceVersion = current.Metadata.ResourceVersion };
-        raw.SetNestedValue(current.Metadata.ResourceVersion, "metadata", "resourceVersion");
-        await Conflict(() => Update(stale));
-        body.Metadata.ResourceVersion = stale.Metadata.ResourceVersion;
-        raw.SetNestedValue(stale.Metadata.ResourceVersion, "metadata", "resourceVersion");
-        await Update(current);
-        await Update(Deployment());
-        body.Metadata.ResourceVersion = stale.Metadata.ResourceVersion;
+        var staleVersion = stale.Metadata.ResourceVersion;
+        var events = new List<FakeClientWatchEvent>();
+        client.OnEvent += events.Add;
+        body.Metadata = new() { ResourceVersion = staleVersion };
+        raw.SetNestedValue(staleVersion, "metadata", "resourceVersion");
+        await Conflict(() => Update(current));
+        await Conflict(() => scale.UpdateAsync(stale));
         await Conflict(() => scale.PatchAsync(current, body, new MergeFromPatch(body, optimisticLock: true)));
-        await scale.PatchAsync(current, body, new ApplyPatch { FieldManager = "ctrl" });
-        Assert.Equal(10, body.Spec.Replicas);
+        await Conflict(() => scale.PatchAsync(current, body, new ApplyPatch { FieldManager = "ctrl" }, new() { Force = true }));
+        await Conflict(() => scale.UpdateAsync(current, new V1Scale { Metadata = new() { Uid = "old" } }));
+        Assert.Empty(events);
+        Assert.Equal(14, (await client.GetAsync<V1Deployment>(new("ns", "a"))).Spec.Replicas);
+        Assert.Equal(staleVersion, body.Metadata.ResourceVersion);
+        Assert.Equal(staleVersion, raw.ResourceVersion);
+
+        body.Metadata.ResourceVersion = current.Metadata.ResourceVersion;
+        raw.SetNestedValue(current.Metadata.ResourceVersion, "metadata", "resourceVersion");
+        await Update(stale);
+        Assert.Equal(10, stale.Spec.Replicas);
+        await scale.UpdateAsync(current, new V1Scale { Spec = new() { Replicas = 11 } });
+        Assert.Equal(11, current.Spec.Replicas);
         await scale.PatchAsync(stale, body, new RawPatch(PatchType.MergePatch, """{"spec":{"replicas":6}}"""));
         await Conflict(() => scale.PatchAsync(parent, body, new RawPatch(PatchType.MergePatch,
             """{"metadata":{"resourceVersion":"stale"}}""")));
@@ -303,7 +340,7 @@ public sealed class ScaleParityTests
     }
 
     [Fact]
-    public async Task CustomScaleRequiresParentVersionForUpdateOnly()
+    public async Task CustomScaleUsesOptionalScaleVersionForUpdate()
     {
         var parent = UnstructuredObject.FromJson("""
             {"apiVersion":"example.org/v1","kind":"Widget","metadata":{"name":"a","namespace":"ns"},"spec":{"count":8}}
@@ -313,7 +350,12 @@ public sealed class ScaleParityTests
         var scale = client.SubResource("scale");
         var body = await scale.GetAsync<UnstructuredObject, V1Scale>(parent);
         parent.RemoveNestedField("metadata", "resourceVersion");
+        var stale = body.Metadata.ResourceVersion;
+        await scale.UpdateAsync(parent, body);
+        body.Metadata.ResourceVersion = stale;
         await Conflict(() => scale.UpdateAsync(parent, body));
+        body.Metadata.ResourceVersion = null;
+        await scale.UpdateAsync(parent, body);
         await scale.PatchAsync(parent, body, new RawPatch(PatchType.MergePatch, """{"metadata":{"resourceVersion":null}}"""));
         Assert.Equal(8, body.Spec.Replicas);
     }

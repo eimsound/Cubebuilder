@@ -30,11 +30,37 @@ internal sealed class ScaleSubresource(string[] specPath, string[] statusPath, s
         if (entry.ClrType.GetCustomAttribute<KubebuilderSubresourceScaleAttribute>() is not { } marker)
             return null;
 
-        var spec = marker.SpecReplicasPath.Split('.', StringSplitOptions.RemoveEmptyEntries);
-        var status = marker.StatusReplicasPath.Split('.', StringSplitOptions.RemoveEmptyEntries);
-        if (spec is not ["spec", _, ..] || status is not ["status", _, ..])
-            throw KubeApiException.Invalid("Scale replica paths must point into spec and status.");
-        return new ScaleSubresource(spec, status, marker.LabelSelectorPath?.Split('.', StringSplitOptions.RemoveEmptyEntries));
+        return FromPaths(marker.SpecReplicasPath, marker.StatusReplicasPath, marker.LabelSelectorPath);
+    }
+
+    internal static ScaleSubresource FromPaths(string specPath, string statusPath, string? selectorPath)
+    {
+        static string[] Parse(string path)
+        {
+            if (string.IsNullOrEmpty(path) || !path.StartsWith('.'))
+                throw KubeApiException.Invalid($"Expected a simple dotted scale path, got '{path}'.");
+            // Like apiextensions splitReplicasPath, only dots delimit keys.
+            // Spaces, brackets and wildcards have no special meaning.
+            var fields = path[1..].Split('.');
+            if (fields.Length < 2)
+                throw KubeApiException.Invalid($"Invalid scale path '{path}'.");
+            return fields;
+        }
+
+        var spec = Parse(specPath);
+        var status = Parse(statusPath);
+        var selector = string.IsNullOrEmpty(selectorPath) ? null : Parse(selectorPath);
+        if (spec[0] != "spec" || status[0] != "status" || selector is not null && selector[0] is not ("spec" or "status"))
+            throw KubeApiException.Invalid("Scale replica paths must point into spec and status respectively, and the selector into either.");
+        return new ScaleSubresource(spec, status, selector);
+    }
+
+    internal JsonObject ReadScale(JsonObject parent)
+    {
+        if (this != Standard && this != ReplicationController && Replicas(parent) is null)
+            throw new KubeApiException(System.Net.HttpStatusCode.InternalServerError, "InternalError",
+                $"The spec replicas field '.{string.Join('.', specPath)}' does not exist.");
+        return Project(parent);
     }
 
     internal JsonObject Project(JsonObject parent, bool defaultReplicas = true)
@@ -134,6 +160,7 @@ internal sealed class ScaleSubresource(string[] specPath, string[] statusPath, s
             Metadata = new()
             {
                 Name = obj.Name, NamespaceProperty = obj.Namespace,
+                Uid = obj.GetNestedString("metadata", "uid"),
                 ResourceVersion = obj.GetNestedString("metadata", "resourceVersion")
             },
             Spec = sparse && replicas is null ? null : new() { Replicas = replicas ?? 0 }

@@ -390,7 +390,7 @@ public sealed partial class ProductionHardeningTests
         using var api = new KubernetesApiClient(transport);
         var deployment = new V1Deployment
         {
-            Metadata = new() { Name = "web", NamespaceProperty = "ns", ResourceVersion = "16" },
+            Metadata = new() { Name = "web", NamespaceProperty = "ns", ResourceVersion = "16", Uid = "original" },
             Spec = new() { Replicas = replicas, MinReadySeconds = 10, Template = new() },
             Status = new() { Replicas = 7 }
         };
@@ -402,6 +402,7 @@ public sealed partial class ProductionHardeningTests
         var body = UnstructuredObject.FromJson(call.Body!);
         Assert.Equal(new GroupVersionKind("autoscaling", "v1", "Scale"), body.GroupVersionKind);
         Assert.Equal(("ns", "web", "16"), (body.Namespace, body.Name, body.ResourceVersion));
+        Assert.Equal("original", body.Uid);
         Assert.Equal(replicas ?? 0, body.GetNestedInt64("spec", "replicas"));
         Assert.Single(body.GetNestedObject("spec")!);
         Assert.Null(body.GetNestedNode("status"));

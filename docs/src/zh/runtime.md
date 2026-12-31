@@ -64,3 +64,29 @@ await manager.StartAsync(cancellationToken);
 要检查 JSON 或 YAML 中的重复键和目标类型未定义的字段，使用 `new CodecFactory(scheme, options => options.Strict = true)`。从 `StrictDecodingException.Errors` 查看各项错误。如果解码器能读取部分数据，还可以从异常的 `DecodedObject` 属性查看结果。
 
 直接用 Kubernetes Protobuf 编码前，先调用 `KubeProtobufSerializer.IsSupported(gvk)` 检查该类型。自定义资源实例没有内置的 Protobuf 模式，可使用 JSON 或 CBOR。
+
+## 用模拟客户端测试子资源
+
+模拟客户端默认将 `autoscaling/v1` 和 `autoscaling/v2` 的 HorizontalPodAutoscaler 状态写入与主资源写入分开。创建后用 `client.Status().UpdateAsync(hpa)` 写入状态。要模拟已有状态的资源，可用 `WithObjects` 预置对象。
+
+在 scheme 中注册自定义资源的 CLR 类型后，客户端可以读取 `[KubebuilderSubresourceScale]`。运行时读不到 `+kubebuilder:subresource:scale` 等源码注释。可以用 `WithCrdYaml` 或 `WithCrdSchemas` 加载生成的 CRD，也可以直接指定路径。
+
+```csharp
+using ControllerRuntime.Client;
+using KubeMachinery.Schema;
+
+var client = InMemoryFakeClient.Builder()
+    .WithScaleSubresource(new GroupVersionKind("example.org", "v1", "Widget"),
+        ".spec.pool.size", ".status.ready", ".status.selector")
+    .Build();
+```
+
+客户端依次查找显式配置、对应版本的 CRD 和 CLR 特性。路径以 `.spec.` 或 `.status.` 开头，按点号分隔。空格和特殊字符按字段名原样匹配，不支持数组索引或通配符展开。读取自定义资源的 Scale 时，期望副本数字段必须存在且非空，选择器是可选的字符串。只注册 Scale 路径而未提供 OpenAPI 模式时，仍沿用 CLR 类型的合并规则。若只在注释中声明了路径，访问真实服务器时可单独传入 `V1Scale`，由服务器映射 CRD 字段。
+
+要测试冲突，先读取 Scale，通过另一次请求修改工作负载，再提交旧的 Scale。单独传入 Scale 时，父对象用于确定请求地址，Scale 请求体中的 `metadata.resourceVersion` 用于检测并发修改，`metadata.uid` 用于检测同名资源被删除后重建。任一条件不匹配时返回 HTTP 409。省略两者即可无条件更新。使用 `MergeFromPatch` 时，设置 `optimisticLock: true` 可在补丁中带上版本。模拟客户端沿用 controller-runtime 的做法，把对 Scale 的 Apply 记为父对象更新。服务端的字段归属、准入和默认值规则需要用真实 API 服务器验证。
+
+测试驱逐时，预置一个带 Ready 状态的运行中 Pod 和同一命名空间内匹配的 `policy/v1` PodDisruptionBudget。将预算的 `status.observedGeneration` 设为其当前代次，并填写 `status.disruptionsAllowed`。值为 `null` 的选择器不匹配任何 Pod，空对象 `{}` 则匹配同一命名空间内的所有 Pod。状态过期或预算耗尽时，驱逐已就绪的 Pod 会返回 HTTP 429。试运行会检查预算且不扣减。服务器先预留驱逐名额再删除 Pod，因此删除冲突后仍可能保留预留记录。
+
+对于未就绪的 Pod，默认策略 `IfHealthyBudget` 在 `currentHealthy >= desiredHealthy` 且 `desiredHealthy > 0` 时允许直接驱逐，无需预留名额。`AlwaysAllow` 对所有未就绪的 Pod 都允许直接驱逐。Kubernetes [先判断这两种情况，再检查代次](https://github.com/kubernetes/kubernetes/blob/master/pkg/registry/core/pod/storage/eviction.go)，因此预算状态过期时仍可能允许驱逐。处于 Pending、Succeeded、Failed 阶段或正在删除的 Pod 会跳过预算检查。
+
+模拟客户端没有负责计算预算的控制器，需要手动设置可用名额和健康状态，清理过期记录。模拟删除支持终结器，未模拟优雅终止或 Pod 的 DisruptionTarget 状态。将 `KUBEBUILDER_ASSETS` 指向包含 `etcd` 和 `kube-apiserver` 的目录，可运行 `EnvTest_ScalePreconditionsAndEvictionReservations`。EnvTest 中也要手动写入状态。要验证根据 `minAvailable` 或 `maxUnavailable` 调谐预算的过程，请使用运行了控制器管理器的集群。

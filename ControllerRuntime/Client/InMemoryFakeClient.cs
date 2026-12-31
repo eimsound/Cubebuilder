@@ -41,9 +41,9 @@ public sealed class FakeClientBuilder
     private readonly List<JsonObject> _schemas = [];
     private readonly List<IKubernetesObject<V1ObjectMeta>> _initialObjects = [];
     private readonly HashSet<Type> _statusSubresourceTypes = [];
-    private readonly List<Action<InMemoryFakeClient>> _indexRegistrations = [];
+    private readonly List<Action<InMemoryFakeClient>> _registrations = [];
 
-    /// <summary>Register CRD merge schemas without seeding CRD objects.</summary>
+    /// <summary>Register CRD merge schemas and subresources without seeding CRD objects.</summary>
     public FakeClientBuilder WithCrdSchemas(params V1CustomResourceDefinition[] crds)
     {
         ArgumentNullException.ThrowIfNull(crds);
@@ -51,7 +51,7 @@ public sealed class FakeClientBuilder
         return this;
     }
 
-    /// <summary>Register merge schemas from one or more multi-document CRD manifests.</summary>
+    /// <summary>Register merge schemas and subresources from one or more multi-document CRD manifests.</summary>
     public FakeClientBuilder WithCrdYaml(params string[] crdYamlDocuments)
     {
         ArgumentNullException.ThrowIfNull(crdYamlDocuments);
@@ -107,12 +107,21 @@ public sealed class FakeClientBuilder
         return this;
     }
 
+    /// <summary>Configure CRD scale paths by GVK when source markers are unavailable at runtime.</summary>
+    public FakeClientBuilder WithScaleSubresource(GroupVersionKind gvk, string specReplicasPath,
+        string statusReplicasPath, string? labelSelectorPath = null)
+    {
+        var scale = ScaleSubresource.FromPaths(specReplicasPath, statusReplicasPath, labelSelectorPath);
+        _registrations.Add(client => client.RegisterScale(gvk, scale));
+        return this;
+    }
+
     public FakeClientBuilder WithIndex<T>(string field, Func<T, IEnumerable<string>> extractor)
         where T : class, IKubernetesObject<V1ObjectMeta>
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(field);
         ArgumentNullException.ThrowIfNull(extractor);
-        _indexRegistrations.Add(client => client.IndexField(field, extractor));
+        _registrations.Add(client => client.IndexField(field, extractor));
         return this;
     }
 
@@ -121,7 +130,7 @@ public sealed class FakeClientBuilder
         var client = new InMemoryFakeClient(_scheme, _statusSubresourceTypes);
 
         foreach (var schema in _schemas) client.RegisterSchema(schema);
-        foreach (var reg in _indexRegistrations)
+        foreach (var reg in _registrations)
         {
             reg(client);
         }
@@ -141,8 +150,9 @@ public sealed class FakeClientBuilder
 /// Status subresource separation, FieldIndexes, Label/Field selectors, Finalizer deletion semantics,
 /// MergePatch/JsonPatch/ApplyPatch, and live watch event subscriptions for <see cref="FakeCache"/>.
 /// </summary>
-public sealed class InMemoryFakeClient : IKubeClient
+public sealed partial class InMemoryFakeClient : IKubeClient
 {
+    private readonly Dictionary<GroupVersionKind, ScaleSubresource> _scales = [];
     private readonly FakeSmdSchemas _schemas = new();
     private readonly bool _defaultScheme;
     private static readonly Scheme BuiltIns = Scheme.CreateDefault();
@@ -227,6 +237,8 @@ public sealed class InMemoryFakeClient : IKubeClient
             };
         }
     }
+
+    internal void RegisterScale(GroupVersionKind gvk, ScaleSubresource scale) => _scales[gvk] = scale;
 
     internal void RegisterSchema(JsonObject crd) => _schemas.Register(crd);
 
@@ -975,10 +987,11 @@ public sealed class InMemoryFakeClient : IKubeClient
         _schemas.HasStatus(gvk) || _statusSubresourceGvks.Contains(gvk) ||
         (Scheme.TryGetEntry(gvk, out var entry) && entry.HasStatusSubresource &&
             (!_defaultScheme || !BuiltIns.TryGetEntry(gvk, out _))) ||
-        // controller-runtime fake.inTreeResourcesWithStatus is independent of the client scheme.
+        // Include autoscaling/v2 alongside controller-runtime's v1 entry.
+        // Both serve status on the API server regardless of the fake client scheme.
         gvk is ("", "v1", "Namespace" or "Node" or "PersistentVolumeClaim" or "PersistentVolume" or "Pod" or "ReplicationController" or "Service")
             or ("apps", "v1", "Deployment" or "DaemonSet" or "ReplicaSet" or "StatefulSet")
-            or ("autoscaling", "v1", "HorizontalPodAutoscaler")
+            or ("autoscaling", "v1" or "v2", "HorizontalPodAutoscaler")
             or ("batch", "v1", "CronJob" or "Job")
             or ("certificates.k8s.io", "v1", "CertificateSigningRequest")
             or ("networking.k8s.io", "v1", "Ingress" or "NetworkPolicy")
@@ -1171,31 +1184,34 @@ public sealed class InMemoryFakeClient : IKubeClient
             return parent;
         }
 
-        private (GroupVersionKind Gvk, NamespacedName Key, JsonObject Document, ScaleSubresource? Scale) ResolveParent(
+        private (GroupVersionKind Gvk, NamespacedName Key, JsonObject Document) ResolveParent(
             IKubernetesObject<V1ObjectMeta> obj, bool create = false)
         {
             if (create ? resource != "eviction" : resource is not ("status" or "scale"))
                 throw KubeApiException.NotFound("subresource", resource);
             var (gvk, document) = client.ResolveDocument(obj);
             var key = client.NormalizeKey(gvk, DocumentKey(document), resource);
-            var scale = resource == "scale"
-                ? ScaleSubresource.Resolve(client.Scheme, gvk) ?? throw KubeApiException.NotFound($"{gvk.Kind}/scale", key.ToString())
-                : null;
-            return (gvk, key, document, scale);
+            return (gvk, key, document);
         }
+
+        private ScaleSubresource? ResolveScaleLocked(GroupVersionKind gvk, NamespacedName key) =>
+            resource != "scale" ? null :
+            client._scales.GetValueOrDefault(gvk) ?? client._schemas.Scale(gvk) ??
+            ScaleSubresource.Resolve(client.Scheme, gvk) ?? throw KubeApiException.NotFound($"{gvk.Kind}/scale", key.ToString());
 
         public Task<TSub> GetAsync<TParent, TSub>(TParent obj, CancellationToken cancellationToken = default)
             where TParent : class, IKubernetesObject<V1ObjectMeta>
             where TSub : class, IKubernetesObject<V1ObjectMeta>
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var (gvk, key, document, scale) = ResolveParent(obj);
+            var (gvk, key, document) = ResolveParent(obj);
             lock (client._lock)
             {
+                var scale = ResolveScaleLocked(gvk, key);
                 var parent = Read(gvk, key);
                 if (scale is null) return Task.FromResult(DeserializeObject<TSub>(parent));
 
-                var response = scale.Project(parent);
+                var response = scale.ReadScale(parent);
                 if (typeof(TSub) == obj.GetType() && obj is not UnstructuredObject)
                 {
                     scale.MergeResponse(document, response);
@@ -1219,7 +1235,7 @@ public sealed class InMemoryFakeClient : IKubeClient
             JsonObject document;
             try
             {
-                (parentGvk, key, _, _) = ResolveParent(obj, create: true);
+                (parentGvk, key, _) = ResolveParent(obj, create: true);
                 (subGvk, document) = client.ResolveDocument(subResource);
             }
             catch (KeyNotFoundException)
@@ -1238,16 +1254,32 @@ public sealed class InMemoryFakeClient : IKubeClient
             var delete = document.Deserialize(KubeJsonSerializer.GetTypeInfo<V1Eviction>())?.DeleteOptions;
             var response = document.Deserialize(KubeJsonSerializer.GetTypeInfo(subResource.GetType())) as TSub
                 ?? throw KubeApiException.Invalid("Invalid eviction body.");
-            FakeClientWatchEvent? change;
-            lock (client._lock)
+            var deletion = new DeleteOptions
             {
-                change = client.DeleteLocked(parentGvk, key, obj, new DeleteOptions
+                DryRun = options?.DryRun is { Count: > 0 } requested ? requested : delete?.DryRun,
+                PreconditionsUid = delete?.Preconditions?.Uid,
+                PreconditionsResourceVersion = delete?.Preconditions?.ResourceVersion
+            };
+            FakeClientWatchEvent? change;
+            FakeClientWatchEvent? budgetChange = null;
+            try
+            {
+                lock (client._lock)
                 {
-                    DryRun = options?.DryRun ?? delete?.DryRun,
-                    PreconditionsUid = delete?.Preconditions?.Uid,
-                    PreconditionsResourceVersion = delete?.Preconditions?.ResourceVersion
-                });
+                    var pod = Read(parentGvk, key);
+                    budgetChange = client.ReserveDisruptionLocked(key, pod, deletion.IsDryRun);
+                    change = client.DeleteLocked(parentGvk, key, obj, deletion);
+                }
             }
+            catch (Exception deletionError) when (budgetChange is not null)
+            {
+                // The API server persists the reservation before checking delete preconditions.
+                // Preserve the delete error if an observer of that reservation also fails.
+                try { client.EmitEvent(budgetChange); }
+                catch (Exception observerError) { deletionError.Data["OnEvent"] = observerError; }
+                throw;
+            }
+            client.EmitEvent(budgetChange);
             ControllerUtil.CopyObjectState(response, subResource);
             client.EmitEvent(change);
             return Task.CompletedTask;
@@ -1291,10 +1323,10 @@ public sealed class InMemoryFakeClient : IKubeClient
             where TSub : class, IKubernetesObject<V1ObjectMeta>
         {
             token.ThrowIfCancellationRequested();
-            var (gvk, key, parent, scale) = ResolveParent(obj);
+            var (gvk, key, parent) = ResolveParent(obj);
             var aliasesParent = ReferenceEquals(obj, subResource);
             var body = aliasesParent ? parent : client.Snapshot(subResource);
-            var expected = scale is null ? gvk : KubernetesRestHelper.ScaleGvk;
+            var expected = resource == "scale" ? KubernetesRestHelper.ScaleGvk : gvk;
             if (!aliasesParent) EnsureIdentity(body, expected);
             FieldManager.Validate(manager);
             if (patch is { Type: PatchType.ApplyPatch } && string.IsNullOrEmpty(manager))
@@ -1302,16 +1334,21 @@ public sealed class InMemoryFakeClient : IKubeClient
                 throw KubeApiException.Invalid("fieldManager is required for Server-Side Apply");
             }
 
-            var payload = patch switch
-            {
-                null => null,
-                ApplyPatch when aliasesParent && scale is not null => patch.Data(scale.WriteBody(parent, sparse: true)),
-                MergeFromPatch merge when aliasesParent && scale is not null => merge.ScaleData(scale, parent),
-                _ => GetPatchData(patch, subResource, body)
-            };
+            // Call user-provided patch code outside the lock. Project built-in patches
+            // against the same CRD version used to update the stored parent.
+            var customPayload = patch is not (null or ApplyPatch or MergeFromPatch or RawPatch)
+                ? GetPatchData(patch, subResource, body) : null;
             FakeClientWatchEvent? change = null;
             lock (client._lock)
             {
+                var scale = ResolveScaleLocked(gvk, key);
+                var payload = patch switch
+                {
+                    null => null,
+                    ApplyPatch when aliasesParent && scale is not null => patch.Data(scale.WriteBody(parent, sparse: true)),
+                    MergeFromPatch merge when aliasesParent && scale is not null => merge.ScaleData(scale, parent),
+                    _ => customPayload ?? GetPatchData(patch, subResource, body)
+                };
                 var existing = Read(gvk, key);
                 var input = aliasesParent && scale is not null && patch is null
                     ? scale.Project(parent, defaultReplicas: false)
@@ -1342,14 +1379,12 @@ public sealed class InMemoryFakeClient : IKubeClient
                 var updated = (JsonObject)existing.DeepClone();
                 if (scale is not null)
                 {
-                    // applyScale copies only replicas. Update checks the caller's parent version,
-                    // while Patch checks the version resulting from applying the patch to live state.
-                    if (patch is null && gvk is not ("apps", _, "Deployment" or "ReplicaSet" or "StatefulSet")
-                        and not ("", _, "ReplicationController") &&
-                        GetNestedString(parent, "metadata", "resourceVersion").Length == 0)
-                        throw KubeApiException.Conflict(gvk.Kind, key.ToString());
-                    if (patch is not ApplyPatch)
-                        ValidateOptimisticConcurrency(gvk, key, existing, patch is null ? parent : input, required: false);
+                    // The parent identifies the URL. Only the Scale sent on the wire
+                    // supplies preconditions, including on CRD scale updates.
+                    ValidateOptimisticConcurrency(gvk, key, existing, input, required: false);
+                    if (GetNestedString(input, "metadata", "uid") is { Length: > 0 } uid &&
+                        uid != GetNestedString(existing, "metadata", "uid"))
+                        throw KubeApiException.Conflict(gvk.Kind, key.ToString(), "UID precondition failed.");
                     scale.ApplyTo(updated, input, patchNode);
                 }
                 else

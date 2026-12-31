@@ -64,3 +64,29 @@ The default scheme contains external models. If you need internal Kubernetes ser
 To detect duplicate keys and unknown fields in typed JSON or YAML input, use `new CodecFactory(scheme, options => options.Strict = true)`. Inspect `StrictDecodingException.Errors` for individual errors. The exception also exposes `DecodedObject` if the decoder could read part of the input.
 
 Before encoding an object directly with Kubernetes Protobuf, check `KubeProtobufSerializer.IsSupported(gvk)`. Custom resource instances have no built-in Protobuf schema. Use JSON or CBOR for them.
+
+## Test subresources with the fake client
+
+The fake separates status writes for both `autoscaling/v1` and `autoscaling/v2` HorizontalPodAutoscalers. Use `client.Status().UpdateAsync(hpa)` to set status after creation. Use `WithObjects` to seed an existing object with status.
+
+For a custom resource, register its CLR type in the scheme so the client can read `[KubebuilderSubresourceScale]`. Source comments such as `+kubebuilder:subresource:scale` are unavailable at runtime. Load the generated CRD with `WithCrdYaml` or `WithCrdSchemas`, or supply the same paths directly.
+
+```csharp
+using ControllerRuntime.Client;
+using KubeMachinery.Schema;
+
+var client = InMemoryFakeClient.Builder()
+    .WithScaleSubresource(new GroupVersionKind("example.org", "v1", "Widget"),
+        ".spec.pool.size", ".status.ready", ".status.selector")
+    .Build();
+```
+
+The explicit paths take precedence over the CRD for that version, then the client falls back to the CLR attribute. Paths start with `.spec.` or `.status.` and split on dots. Spaces and metacharacters are literal parts of field names. There is no array indexing or wildcard expansion. A custom Scale read requires a non-null desired replica count. The selector is an optional string. Registering scale paths without an OpenAPI schema preserves the CLR merge rules. For a live client with comment-only markers, pass a separate `V1Scale` body so the server projects the CRD fields.
+
+To test a conflict, read a Scale, change the workload through another request, then submit the stale Scale. When you pass a separate Scale, the parent identifies the URL. The Scale body's `metadata.resourceVersion` guards against concurrent edits and its `metadata.uid` guards against deletion and recreation under the same name. A mismatch returns HTTP 409. Omit both for an unconditional update. Use `MergeFromPatch` with `optimisticLock: true` to include the version in a patch. As in controller-runtime's fake, scale apply records an update on the parent. Check server-side field ownership, admission and defaulting on an API server.
+
+For eviction, seed a running Pod with a Ready condition and a matching `policy/v1` PodDisruptionBudget in the same namespace. Set `status.observedGeneration` to the budget generation and populate `status.disruptionsAllowed`. A null selector matches no Pods and an empty selector matches all Pods in the namespace. A stale or exhausted budget blocks a ready Pod with HTTP 429. Dry runs check the budget without consuming it. The server reserves a disruption before deleting the Pod, so a delete conflict can leave a reservation.
+
+For an unready Pod, the default `IfHealthyBudget` policy skips the reservation when `currentHealthy >= desiredHealthy` and `desiredHealthy > 0`. `AlwaysAllow` skips it for any unready Pod. Kubernetes checks both shortcuts [before checking the observed generation](https://github.com/kubernetes/kubernetes/blob/master/pkg/registry/core/pod/storage/eviction.go), so a stale budget can still allow eviction. Pending, terminal and already deleting Pods bypass the budget entirely.
+
+The fake has no disruption controller to calculate allowances from `minAvailable` or `maxUnavailable`, reconcile health or expire reservations. It uses fake deletion and finalizer handling without simulating graceful termination or the Pod's DisruptionTarget condition. Set `KUBEBUILDER_ASSETS` to a directory containing `etcd` and `kube-apiserver` to run `EnvTest_ScalePreconditionsAndEvictionReservations`. EnvTest also needs explicit status writes. Use a cluster with a running controller manager for budget reconciliation.
