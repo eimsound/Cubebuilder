@@ -54,3 +54,21 @@ dotnet test DemoOperator.slnx -m:1 -nr:false \
 ```
 
 第一条断言检查模拟客户端保存的值。第二次调谐后，资源版本保持不变，说明控制器没有重复写入。要验证 API 服务器如何处理请求，请继续阅读[准入 Webhook](webhooks.md)。
+
+## 监听没有 C# 模型的关联资源
+
+假设每个 `Memcached` 控制一个 `ServiceMonitor`，还会读取同一命名空间中的同名 `ConfigMap`。安装 ServiceMonitor CRD 后，在 `SetupWithManager` 中使用下面的构建代码，并为控制器授予这两种资源的 `list` 和 `watch` 权限。生成的控制器已导入 `KubeMachinery.Schema`。
+
+```csharp
+var monitors = new GroupVersionKind("monitoring.coreos.com", "v1", "ServiceMonitor");
+var configs = new GroupVersionKind("", "v1", "ConfigMap");
+
+Ctrl.NewControllerManagedBy(mgr)
+    .For<Memcached>()
+    .Owns<UnstructuredObject>(monitors)
+    .Watches<UnstructuredObject>(configs, config =>
+        [new ReconcileRequest(config.Metadata.NamespaceProperty, config.Metadata.Name)])
+    .Complete(this);
+```
+
+`Owns` 根据子资源中标记为控制器的属主引用找到调谐对象。`Watches` 接受映射函数或 `IEventHandler<UnstructuredObject>`。如需过滤事件，将谓词放在最后。每个不同的组、版本和种类组合（GVK）都有独立的非结构化资源 informer。核心 API 的组名填空字符串。有 C# 模型时，继续使用 `.Owns<V1Deployment>()` 等调用，无需传入 GVK。

@@ -54,3 +54,21 @@ dotnet test DemoOperator.slnx -m:1 -nr:false \
 ```
 
 The first assertion checks the value written to the fake client. An unchanged resource version on the second pass verifies that the controller avoided another write. To test what the API server accepts, continue with [admission webhooks](webhooks.md).
+
+## Watch secondary resources without a C# model
+
+Suppose each `Memcached` controls a `ServiceMonitor` and reads a `ConfigMap` with the same name and namespace as the `Memcached`. With the ServiceMonitor CRD installed, use this builder in `SetupWithManager`. Grant the controller `list` and `watch` on both resources. The generated controller already imports `KubeMachinery.Schema`.
+
+```csharp
+var monitors = new GroupVersionKind("monitoring.coreos.com", "v1", "ServiceMonitor");
+var configs = new GroupVersionKind("", "v1", "ConfigMap");
+
+Ctrl.NewControllerManagedBy(mgr)
+    .For<Memcached>()
+    .Owns<UnstructuredObject>(monitors)
+    .Watches<UnstructuredObject>(configs, config =>
+        [new ReconcileRequest(config.Metadata.NamespaceProperty, config.Metadata.Name)])
+    .Complete(this);
+```
+
+`Owns` follows the child's controller owner reference. `Watches` uses your mapping function or an `IEventHandler<UnstructuredObject>`. Pass any predicates last. Each distinct group, version and kind (GVK) gets its own unstructured informer. Use an empty group for the core API. For typed resources, keep using calls such as `.Owns<V1Deployment>()` without a GVK.

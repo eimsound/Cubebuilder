@@ -37,6 +37,12 @@ public sealed class FakeCache : ICache, IDisposable
         return Task.FromResult<IInformer<T>>(informer);
     }
 
+    public Task<IInformer<UnstructuredObject>> GetInformerAsync(GroupVersionKind gvk, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult<IInformer<UnstructuredObject>>(GetOrCreateInformer<UnstructuredObject>(gvk));
+    }
+
     public Task IndexFieldAsync<T>(
         string field,
         Func<T, IEnumerable<string>> extractor,
