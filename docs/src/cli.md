@@ -39,6 +39,10 @@ After editing a type, run `make generate` to refresh DeepCopy methods and JSON m
 
 The Makefile uses `controller-gen` on `PATH` or installs `Cubebuilder.ControllerTools.Cli` in `bin/`. If you also use the Go tool with the same name, point `CONTROLLER_GEN` at the C# executable.
 
+To regenerate just the API directory, run `controller-gen object paths="./Api/..."`. Use `object:mode=metadata` for JSON metadata alone. Both modes resolve references across the project and follow the selected models to their wire types. For example, an `IReadOnlyList<Phase>` member includes `List<Phase>` and `Phase[]` even when `Phase` lives outside `Api/`. Collections used only by controllers, metrics or other unrelated code stay out of the generated context.
+
+For Native AOT, the generator also looks for closed collection types in reachable `[JsonExtensionData]` and `[JsonConverter]` member declarations and converter implementations. If application code supplies another runtime type through an `object` slot, register its source-generated JSON metadata explicitly. Re-run generation after changing the model or its converters.
+
 ## Add a conversion webhook
 
 Suppose `cache/v1` already defines `Memcached`. Add another version without a second controller, then use `v1` as the conversion hub.

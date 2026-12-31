@@ -32,9 +32,11 @@ public sealed class DeepCopyNativeTests
                 </Project>
                 """);
 
+            File.WriteAllText(Path.Combine(directory.FullName, "Utility.cs"), DeepCopySafetyTests.WorkloadUtilities);
             foreach (var mode in new[] { "full", "metadata" })
             {
                 var fs = new InMemoryFileSystem("/repo");
+                fs.WriteAllText("Workloads/Utility.cs", DeepCopySafetyTests.WorkloadUtilities);
                 var source = $$"""
                     using System;
                     using System.Collections.Generic;
@@ -345,6 +347,8 @@ public sealed class DeepCopyNativeTests
                     primaryCopy.Items is not [4] || primaryCopy.Name != "b")
                     throw new Exception("Required storage shared after DeepCopyInto");
 
+                if (Workloads.Utility.Capture("abc123") != "123")
+                    throw new Exception("GeneratedRegex did not capture the expected group");
                 foreach (JsonSerializerContext context in new JsonSerializerContext[]
                     { FullApiJsonSerializerContext.Default, metadataApi.MetadataApiJsonSerializerContext.Default })
                 {
@@ -354,8 +358,12 @@ public sealed class DeepCopyNativeTests
                         typeof(List<object>), typeof(List<string>), typeof(Dictionary<string, string>) })
                         if (context.GetTypeInfo(shape) is null) throw new Exception($"Missing {shape} in {context}");
                     if (context.GetTypeInfo(typeof(List<Action>)) is not null ||
-                        context.GetTypeInfo(typeof(List<System.IO.Stream>)) is not null)
-                        throw new Exception("Unrelated non-wire collection leaked into generated metadata");
+                        context.GetTypeInfo(typeof(List<System.IO.Stream>)) is not null ||
+                        context.GetTypeInfo(typeof(System.Text.RegularExpressions.GroupCollection)) is not null ||
+                        context.GetTypeInfo(typeof(System.Security.Cryptography.X509Certificates.X509Certificate2Collection)) is not null ||
+                        context.GetTypeInfo(typeof(IEnumerable<System.Diagnostics.Metrics.Measurement<long>>)) is not null ||
+                        context.GetTypeInfo(typeof(Workloads.MemberTier[])) is not null)
+                        throw new Exception("Unrelated collection leaked into generated metadata");
                 }
 
                 var extended = new Extended();

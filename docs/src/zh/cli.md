@@ -39,6 +39,10 @@ cubebuilder edit --multigroup
 
 Makefile 优先使用 `PATH` 里的 `controller-gen`，找不到时会把 `Cubebuilder.ControllerTools.Cli` 安装到 `bin/`。如果你也安装了同名的 Go 工具，请把 `CONTROLLER_GEN` 设为 C# 生成器的可执行文件路径。
 
+只更新 API 目录时，运行 `controller-gen object paths="./Api/..."`。如果只需要 JSON 元数据，把 `object` 换成 `object:mode=metadata`。两种模式都会在整个项目中解析引用，并沿所选模型查找序列化所需的类型。例如，模型含有 `IReadOnlyList<Phase>` 成员时，即使 `Phase` 定义在 `Api/` 之外，生成的上下文也会包含 `List<Phase>` 和 `Phase[]`。仅在控制器、指标采集等无关代码中使用的集合不会加入上下文。
+
+为支持 Native AOT，生成器还会在模型引用的 `[JsonExtensionData]`、`[JsonConverter]` 成员声明和转换器实现中查找具体的集合类型。如果应用代码通过 `object` 传入其他运行时类型，请显式注册这些类型由源生成器生成的 JSON 元数据。修改模型或转换器后，重新运行生成命令。
+
 ## 添加版本转换 Webhook
 
 假设项目里已有 `cache/v1` 版的 `Memcached`，可以复用现有控制器，添加另一个版本，并把 `v1` 指定为转换中心。

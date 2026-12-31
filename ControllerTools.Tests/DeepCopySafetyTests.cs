@@ -1,7 +1,9 @@
 using System.Collections.ObjectModel;
 using System.Text.Json;
+using ControllerTools.Cli;
 using ControllerTools.DeepCopy;
 using k8s.Models;
+using KubeMachinery.FileSystem;
 using KubeMachinery.Schema;
 using KubeMachinery.Serialization;
 using Xunit;
@@ -25,6 +27,84 @@ public sealed class DeepCopySafetyTests
 
     private static string Rejects(string source) =>
         Assert.Throws<InvalidOperationException>(() => GeneratedCode.Generate(Usings + source)).Message;
+
+    internal const string WorkloadUtilities = """
+        using System.Diagnostics.Metrics;
+        using System.Security.Cryptography.X509Certificates;
+        using System.Text.RegularExpressions;
+        namespace Workloads;
+
+        public enum MemberTier { Core, Reader }
+        public static partial class Utility
+        {
+            [GeneratedRegex("([0-9]+)")]
+            private static partial Regex Pattern();
+            public static string Capture(string input) => Pattern().Match(input).Groups[1].Value;
+            public static X509Certificate2Collection Certificates() => new();
+            public static IEnumerable<Measurement<long>> Counts() => [new(42)];
+            public static MemberTier[] Tiers() => Enum.GetValues<MemberTier>();
+            public static IReadOnlyDictionary<MemberTier, string> Labels() => new Dictionary<MemberTier, string>();
+            public static bool[] Flags() => [true];
+        }
+        """;
+
+    [Theory]
+    [InlineData("object")]
+    [InlineData("object:mode=metadata")]
+    public void OnlyReachableCollectionsAffectObjectGeneration(string generator)
+    {
+        var fs = new InMemoryFileSystem("/repo");
+        fs.WriteAllText("Probe.csproj", """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup><TargetFramework>net11.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>
+            </Project>
+            """);
+        fs.WriteAllText("Api/Types.cs", Usings + """
+            namespace Api;
+            public partial class Widget : CustomResource<Spec> { }
+            public partial class Spec
+            {
+                public IReadOnlyList<Shared.Phase>? Phases { get; set; }
+                [JsonConverter(typeof(Shared.PayloadConverter))]
+                public object? Payload { get; set; }
+            }
+            """ + "\n" + ExtensionModels);
+        fs.WriteAllText("Shared/Types.cs", Usings + """
+            namespace Shared;
+            public enum Phase { Ready, Pending }
+            public sealed class PayloadConverter : JsonConverter<object>
+            {
+                public override object Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options) =>
+                    JsonSerializer.Deserialize(ref reader, options.GetTypeInfo(typeof(List<short[]>)))!;
+                public override void Write(Utf8JsonWriter writer, object value, JsonSerializerOptions options) =>
+                    JsonSerializer.Serialize(writer, value, options.GetTypeInfo(typeof(List<short[]>)));
+            }
+            """);
+
+        var expected = Generate("./Api/...");
+        var registrations = string.Join('\n', expected.Split('\n').Where(line => line.Contains("JsonSerializable(")));
+        Assert.Contains("typeof(global::Shared.Phase[])", registrations);
+        Assert.Contains("List<global::Shared.Phase>", registrations);
+        Assert.Contains("List<short[]>", registrations);
+        Assert.Contains("List<long[]>", registrations);
+
+        fs.WriteAllText("Workloads/Utility.cs", WorkloadUtilities);
+        var actual = Generate("./Api/...");
+        foreach (var name in new[] { "GroupCollection", "X509Certificate", "Measurement", "MemberTier" })
+            Assert.DoesNotContain(name, actual);
+        // bool[] is also a built-in copy helper argument, independent of serializer roots.
+        Assert.DoesNotContain("JsonSerializable(typeof(bool[])", actual);
+        Assert.Equal(expected, actual);
+        Assert.Equal(actual, Generate("./Api/..."));
+        Assert.Equal(actual, Generate("./..."));
+
+        string Generate(string paths)
+        {
+            using var errors = new StringWriter();
+            Assert.True(ControllerGenCli.Run([generator, $"paths={paths}"], fs, TextWriter.Null, errors) == 0, errors.ToString());
+            return fs.ReadAllText("Api/DeepCopy.g.cs");
+        }
+    }
 
     internal const string UnrelatedCollections = """
         [Obsolete("old", true)]
