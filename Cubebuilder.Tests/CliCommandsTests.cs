@@ -63,7 +63,8 @@ public sealed class CliCommandsTests
         Assert.Equal(0, exitCode);
         Assert.Equal(string.Empty, stderr.ToString());
         var output = stdout.ToString();
-        Assert.Contains("CubebuilderVersion:\"0.1.0\"", output, StringComparison.Ordinal);
+        Assert.Contains($"CubebuilderVersion:\"{CSharpPluginConstants.DefaultRuntimeVersion}\"", output, StringComparison.Ordinal);
+        Assert.Contains("KustomizeVersion:\"v5.8.3\"", output, StringComparison.Ordinal);
         Assert.Contains("DotNetVersion:", output, StringComparison.Ordinal);
         Assert.Contains("OS:", output, StringComparison.Ordinal);
         Assert.Contains("Arch:", output, StringComparison.Ordinal);

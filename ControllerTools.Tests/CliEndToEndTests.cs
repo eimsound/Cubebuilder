@@ -1,4 +1,6 @@
+using ControllerTools.ApplyConfiguration;
 using ControllerTools.Cli;
+using ControllerTools.Crd;
 using ControllerTools.GenAll;
 using KubeMachinery.FileSystem;
 using Microsoft.CodeAnalysis.CSharp;
@@ -323,7 +325,10 @@ public sealed class CliEndToEndTests
         using (var stderr = new StringWriter())
         {
             Assert.Equal(0, ControllerGenCli.Run(["--version"], fs, stdout, stderr));
-            Assert.Contains("Version:", stdout.ToString());
+            var version = $"v{ControllerGenCli.Version}";
+            Assert.Contains($"Version: {version}", stdout.ToString());
+            Assert.Equal(version, new CrdGeneratorOptions().ToolVersion);
+            Assert.Equal(version, new ApplyConfigurationGeneratorOptions().ToolVersion);
         }
 
         // Error case: unknown option

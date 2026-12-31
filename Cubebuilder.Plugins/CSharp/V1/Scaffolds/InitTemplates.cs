@@ -1,4 +1,5 @@
 using Cubebuilder.Core.Machinery;
+using Cubebuilder.Plugins.Common;
 
 namespace Cubebuilder.Plugins.CSharp.V1.Scaffolds;
 
@@ -1128,7 +1129,7 @@ public sealed class TestWorkflowTemplate : TemplateBase
 
         SetDelimiters("<%", "%>");
         IfExistsAction = Force ? IfExistsAction.OverwriteFile : IfExistsAction.SkipFile;
-        TemplateBody = """
+        TemplateBody = $$"""
                        name: Tests
 
                        on:
@@ -1145,12 +1146,12 @@ public sealed class TestWorkflowTemplate : TemplateBase
                            runs-on: ubuntu-latest
                            steps:
                              - name: Clone the code
-                               uses: actions/checkout@v4
+                               uses: {{WorkflowDependencies.Checkout}}
                                with:
                                  persist-credentials: false
 
                              - name: Setup .NET
-                               uses: actions/setup-dotnet@v4
+                               uses: {{WorkflowDependencies.SetupDotNet}}
                                with:
                                  dotnet-version: '11.0.x'
 
@@ -1182,7 +1183,7 @@ public sealed class LintWorkflowTemplate : TemplateBase
 
         SetDelimiters("<%", "%>");
         IfExistsAction = Force ? IfExistsAction.OverwriteFile : IfExistsAction.SkipFile;
-        TemplateBody = """
+        TemplateBody = $$"""
                        name: Lint
 
                        on:
@@ -1199,12 +1200,12 @@ public sealed class LintWorkflowTemplate : TemplateBase
                            runs-on: ubuntu-latest
                            steps:
                              - name: Clone the code
-                               uses: actions/checkout@v4
+                               uses: {{WorkflowDependencies.Checkout}}
                                with:
                                  persist-credentials: false
 
                              - name: Setup .NET
-                               uses: actions/setup-dotnet@v4
+                               uses: {{WorkflowDependencies.SetupDotNet}}
                                with:
                                  dotnet-version: '11.0.x'
 
@@ -1225,7 +1226,7 @@ public sealed class LintWorkflowTemplate : TemplateBase
 /// </summary>
 public sealed class TestE2eWorkflowTemplate : TemplateBase
 {
-    public string KindVersion { get; set; } = "v0.27.0";
+    public string KindVersion { get; set; } = WorkflowDependencies.KindVersion;
 
     public bool Force { get; set; }
 
@@ -1238,7 +1239,7 @@ public sealed class TestE2eWorkflowTemplate : TemplateBase
 
         SetDelimiters("<%", "%>");
         IfExistsAction = Force ? IfExistsAction.OverwriteFile : IfExistsAction.SkipFile;
-        TemplateBody = """
+        TemplateBody = $$"""
                        name: E2E Tests
 
                        on:
@@ -1255,12 +1256,12 @@ public sealed class TestE2eWorkflowTemplate : TemplateBase
                            runs-on: ubuntu-latest
                            steps:
                              - name: Clone the code
-                               uses: actions/checkout@v4
+                               uses: {{WorkflowDependencies.Checkout}}
                                with:
                                  persist-credentials: false
 
                              - name: Setup .NET
-                               uses: actions/setup-dotnet@v4
+                               uses: {{WorkflowDependencies.SetupDotNet}}
                                with:
                                  dotnet-version: '11.0.x'
 

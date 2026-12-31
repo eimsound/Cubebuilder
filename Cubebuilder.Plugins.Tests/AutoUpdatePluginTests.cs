@@ -1,6 +1,8 @@
 using Cubebuilder.Core.Config;
 using Cubebuilder.Core.Model;
 using Cubebuilder.Core.Plugin;
+using Cubebuilder.Plugins.Common;
+using Cubebuilder.Plugins.CSharp;
 using Cubebuilder.Plugins.Optional.AutoUpdate.V1Alpha;
 using KubeMachinery.FileSystem;
 using Xunit;
@@ -45,6 +47,9 @@ public sealed class AutoUpdatePluginTests
         Assert.Contains("${{ secrets.GITHUB_TOKEN }}", workflow);
         Assert.Contains("--open-gh-issue", workflow);
         Assert.Contains("persist-credentials: true", workflow);
+        Assert.Contains($"uses: {WorkflowDependencies.Checkout}", workflow);
+        Assert.Contains($"uses: {WorkflowDependencies.SetupDotNet}", workflow);
+        Assert.Equal(CSharpPluginConstants.DefaultRuntimeVersion.Contains('-'), workflow.Contains("--prerelease", StringComparison.Ordinal));
         Assert.True(workflow.IndexOf("GH_TOKEN:", StringComparison.Ordinal) > workflow.IndexOf("- name: Run cubebuilder", StringComparison.Ordinal));
         Assert.DoesNotContain("--use-gh-models", workflow);
         Assert.DoesNotContain("models: read", workflow);

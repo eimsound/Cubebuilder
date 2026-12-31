@@ -13,7 +13,9 @@ Cubebuilder adapts their APIs, behavior and templates for C# and .NET.
 | [controller-runtime](https://github.com/kubernetes-sigs/controller-runtime/tree/2d47743cb31c055d319b7d84e71babc85a0b52e6) | Controller runtime, clients, cache and webhooks |
 | [controller-tools](https://github.com/kubernetes-sigs/controller-tools/tree/9fc0e5d79909a49a48698ca4fd58cc144afb195b) | Markers, code generation and manifest generation |
 | [structured-merge-diff v7.0.1](https://github.com/kubernetes-sigs/structured-merge-diff/tree/v7.0.1) | Server-side apply schemas and field ownership |
-| [Kustomize v5.8.1](https://github.com/kubernetes-sigs/kustomize/tree/kustomize/v5.8.1) | In-process manifest transformations |
+| [Kustomize v5.8.1](https://github.com/kubernetes-sigs/kustomize/tree/kustomize/v5.8.1) | Original source for in-process manifest transformations |
+
+Cubebuilder uses [Kustomize v5.8.3](https://github.com/kubernetes-sigs/kustomize/releases/tag/kustomize%2Fv5.8.3) for CI comparisons and reports that version in the CLI and generated managed-by labels.
 
 ### Generated Kubernetes data
 

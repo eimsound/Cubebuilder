@@ -50,6 +50,7 @@ public sealed class LocalNuGetFeedFixture : IDisposable
             EndToEndOperatorTests.RunProcessOrThrow(
                 "dotnet",
                 ["pack", csproj, "-c", "Release", "--artifacts-path", Path.Combine(TempRoot, "pack"),
+                 $"-p:Version={CubebuilderVersion.Current.CliVersion}",
                  "-o", LocalFeedDir, "-m:1", "-nr:false", "--disable-build-servers", "-warnaserror"],
                 RepoRoot,
                 timeoutSeconds: 120);
@@ -69,7 +70,7 @@ public sealed class LocalNuGetFeedFixture : IDisposable
         Directory.CreateDirectory(extDir);
         WriteNuGetConfig(extDir);
 
-        File.WriteAllText(Path.Combine(extDir, "Acme.ExternalApi.csproj"), """
+        File.WriteAllText(Path.Combine(extDir, "Acme.ExternalApi.csproj"), $"""
             <Project Sdk="Microsoft.NET.Sdk">
               <PropertyGroup>
                 <TargetFramework>net11.0</TargetFramework>
@@ -77,10 +78,10 @@ public sealed class LocalNuGetFeedFixture : IDisposable
                 <ImplicitUsings>enable</ImplicitUsings>
                 <IsAotCompatible>true</IsAotCompatible>
                 <PackageId>Acme.ExternalApi</PackageId>
-                <Version>1.0.0</Version>
+                <Version>1.0.0-test</Version>
               </PropertyGroup>
               <ItemGroup>
-                <PackageReference Include="Cubebuilder.KubeMachinery" Version="0.1.0" />
+                <PackageReference Include="Cubebuilder.KubeMachinery" Version="{CubebuilderVersion.Current.CliVersion}" />
                 <PackageReference Include="KubernetesClient" Version="21.0.41" />
               </ItemGroup>
             </Project>
@@ -704,7 +705,7 @@ public sealed partial class EndToEndOperatorTests(LocalNuGetFeedFixture feed, IT
             "--controller",
             "--external-api-path", "Acme.Platform.V1",
             "--external-api-domain", "acme.io",
-            "--external-api-module", "Acme.ExternalApi@1.0.0"
+            "--external-api-module", "Acme.ExternalApi@1.0.0-test"
         ]) == 0, $"create api external acme Widget failed: {cliStderr}");
         Assert.True(cli.Run([
             "create", "webhook",
@@ -726,13 +727,13 @@ public sealed partial class EndToEndOperatorTests(LocalNuGetFeedFixture feed, IT
             "--programmatic-validation",
             "--external-api-path", "Partner.Platform.V1",
             "--external-api-domain", "partner.io",
-            "--external-api-module", "Acme.ExternalApi@1.0.0"
+            "--external-api-module", "Acme.ExternalApi@1.0.0-test"
         ]) == 0, $"create webhook external partner Widget failed: {cliStderr}");
 
         // 5. Generate manifests for all three imports and verify the scaffolded wiring.
         MakeManifests(operatorDir);
         var csprojText = File.ReadAllText(Path.Combine(operatorDir, "ScopedOperator.csproj"));
-        Assert.Contains("""<PackageReference Include="Acme.ExternalApi" Version="1.0.0" />""", csprojText, StringComparison.Ordinal);
+        Assert.Contains("""<PackageReference Include="Acme.ExternalApi" Version="1.0.0-test" />""", csprojText, StringComparison.Ordinal);
 
         var jsonContext = File.ReadAllText(Path.Combine(operatorDir, "Serialization", "OperatorJsonContext.cs"));
         Assert.DoesNotContain("V1ConfigMap", jsonContext, StringComparison.Ordinal);
@@ -1401,8 +1402,8 @@ public sealed partial class EndToEndOperatorTests(LocalNuGetFeedFixture feed, IT
         var assets = File.ReadAllText(Path.Combine(operatorDir, "obj", "project.assets.json"));
         Assert.DoesNotContain("Microsoft.CodeAnalysis", assets, StringComparison.OrdinalIgnoreCase);
         var csprojText = File.ReadAllText(csprojPath);
-        Assert.Contains("""<PackageReference Include="Cubebuilder.KubeMachinery" Version="0.1.0" />""", csprojText, StringComparison.Ordinal);
-        Assert.Contains("""<PackageReference Include="Cubebuilder.ControllerRuntime" Version="0.1.0" />""", csprojText, StringComparison.Ordinal);
+        Assert.Contains($"""<PackageReference Include="Cubebuilder.KubeMachinery" Version="{CubebuilderVersion.Current.CliVersion}" />""", csprojText, StringComparison.Ordinal);
+        Assert.Contains($"""<PackageReference Include="Cubebuilder.ControllerRuntime" Version="{CubebuilderVersion.Current.CliVersion}" />""", csprojText, StringComparison.Ordinal);
         Assert.Contains("<PublishAot>true</PublishAot>", csprojText, StringComparison.Ordinal);
         Assert.Contains("<InvariantGlobalization>true</InvariantGlobalization>", csprojText, StringComparison.Ordinal);
 

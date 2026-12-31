@@ -6,10 +6,10 @@
 
 ## 安装命令行工具
 
-从 NuGet.org 安装 `cubebuilder` 全局工具，并新建一个空目录存放 Operator 项目。
+从 NuGet.org 安装 `cubebuilder` 全局工具，并新建一个空目录存放 Operator 项目。如果 NuGet.org 上还没有 `0.1.0-preview.2`，可将 `--version 0.1.0-preview.2` 换成 `--prerelease`，安装已发布的最新预览版。
 
 ```bash
-dotnet tool install --global Cubebuilder --prerelease
+dotnet tool install --global Cubebuilder --version 0.1.0-preview.2
 cubebuilder version
 
 mkdir demo-operator && cd demo-operator

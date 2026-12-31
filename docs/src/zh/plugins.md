@@ -65,7 +65,7 @@ helm template demo dist/chart --namespace demo-system \
 
 合并默认清单时，插件先在 `bin/` 中查找 `kustomize`，再查找 `PATH`。如果找到可执行文件，就运行 `kustomize build config/default`，否则使用内置实现。
 
-内置实现支持以下 Kustomize v5.8.1 配置。
+内置实现支持以下 Kustomize v5.8.3 配置。
 
 - `components` 和 `replicas`，其中组件可以使用 `config/components/webhook-ha`
 - `configMapGenerator` 和 `secretGenerator`，支持根据内容计算哈希并更新引用
@@ -88,7 +88,7 @@ cubebuilder edit --plugins=grafana/v1-alpha
 cubebuilder edit --plugins=autoupdate/v1-alpha
 ```
 
-启用前请检查 `.github/workflows/auto_update.yml`。定时任务运行 `alpha update --force --push`，有权写入分支和 Issue。该任务只安装当前版本的 CLI。跨版本升级时，请按[升级说明](cli.md)给运行任务的机器准备旧版 CLI。
+启用前请检查 `.github/workflows/auto_update.yml`。定时任务运行 `alpha update --force --push`，有权写入分支和 Issue。任务只安装一个版本的 CLI。预览版 CLI 生成的工作流带有 `--prerelease`，可以安装更新的预览版。跨版本升级时，请按[升级说明](cli.md)给运行任务的机器准备旧版 CLI。
 
 ## 安装外部插件
 

@@ -30,11 +30,11 @@ jobs:
         with:
           dotnet-version: '11.0.x'
 
-      # The managed-by label includes the version pinned by Kubebuilder.
+      # The managed-by label includes the version reported by Cubebuilder.
       - name: Install Kustomize for manifest comparisons
         env:
-          KUSTOMIZE_VERSION: v5.8.1
-          KUSTOMIZE_SHA256: 029a7f0f4e1932c52a0476cf02a0fd855c0bb85694b82c338fc648dcb53a819d
+          KUSTOMIZE_VERSION: v5.8.3
+          KUSTOMIZE_SHA256: cb9e31198d3f63b44848bd0afc4c8efc56e6cfef9c93a4a39a211940e6decd61
         run: |
           bin=$(mktemp -d "$RUNNER_TEMP/kustomize.XXXXXXXX")
           cd "$bin"

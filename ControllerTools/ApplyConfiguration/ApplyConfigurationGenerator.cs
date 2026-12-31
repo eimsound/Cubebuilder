@@ -28,7 +28,7 @@ public sealed class ApplyConfigurationGeneratorOptions
     /// </summary>
     public bool OmitToolVersion { get; set; }
 
-    public string ToolVersion { get; set; } = "v0.1.0";
+    public string ToolVersion { get; set; } = GeneratorVersion.Current;
 
     /// <summary>Optional boilerplate. Each literal <c>YEAR</c> expands to the current UTC year.</summary>
     public string? HeaderText { get; set; }

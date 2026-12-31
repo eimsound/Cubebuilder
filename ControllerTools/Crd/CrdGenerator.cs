@@ -22,7 +22,7 @@ public sealed class CrdGeneratorOptions
     public bool GenerateEmbeddedObjectMeta { get; set; }
     public bool? DeprecatedV1beta1CompatibilityPreserveUnknownFields { get; set; }
     public bool OmitToolVersion { get; set; }
-    public string ToolVersion { get; set; } = "v0.1.0";
+    public string ToolVersion { get; set; } = GeneratorVersion.Current;
     public string? HeaderText { get; set; }
 }
 

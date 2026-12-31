@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
 using Cubebuilder.Core.Machinery;
+using Cubebuilder.Plugins.Common;
 using KubeMachinery.Serialization;
 
 namespace Cubebuilder.Plugins.Optional.Helm.V2Alpha.Templates;
@@ -462,7 +463,7 @@ internal sealed class HelmChartCiWorkflowTemplate : TemplateBase
 
         IfExistsAction = Force ? IfExistsAction.OverwriteFile : IfExistsAction.SkipFile;
         SetDelimiters("[[", "]]");
-        TemplateBody = """
+        TemplateBody = $$"""
             name: Test Chart
 
             on:
@@ -479,26 +480,27 @@ internal sealed class HelmChartCiWorkflowTemplate : TemplateBase
                 runs-on: ubuntu-latest
                 env:
                   IMG: controller:latest
-                  CERT_MANAGER_VERSION: v1.21.3
+                  CERT_MANAGER_VERSION: v1.22.0
                 steps:
                   - name: Clone the code
-                    uses: actions/checkout@v4
+                    uses: {{WorkflowDependencies.Checkout}}
                     with:
                       persist-credentials: false
 
                   - name: Setup .NET
-                    uses: actions/setup-dotnet@v4
+                    uses: {{WorkflowDependencies.SetupDotNet}}
                     with:
                       dotnet-version: '11.0.x'
 
                   - name: Install controller-gen
                     run: |
-                      dotnet tool install --global Cubebuilder.ControllerTools.Cli
-                      echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
+                      make controller-gen CONTROLLER_GEN="$PWD/bin/controller-gen"
+                      echo "$PWD/bin" >> "$GITHUB_PATH"
 
                   - name: Install kind
-                    uses: helm/kind-action@v1
+                    uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
                     with:
+                      version: {{WorkflowDependencies.KindVersion}}
                       cluster_name: kind
 
                   - name: Build and load operator image

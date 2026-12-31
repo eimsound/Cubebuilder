@@ -232,13 +232,17 @@ public sealed class HelmPluginTests
         Assert.Contains("cluster_name: kind", workflowYaml);
         Assert.Contains("kind load docker-image \"$IMG\" --name kind", workflowYaml);
         Assert.Contains("helm lint ./dist/chart", workflowYaml);
-        Assert.Contains("cert-manager", workflowYaml);
-        Assert.Contains("actions/setup-dotnet@v4", workflowYaml);
+        Assert.Contains("CERT_MANAGER_VERSION: v1.22.0", workflowYaml);
+        Assert.Contains("uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2", workflowYaml);
+        Assert.Contains("version: v0.33.0", workflowYaml);
+        Assert.Contains("uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1", workflowYaml);
+        const string setup = "uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0";
+        Assert.Contains(setup, workflowYaml);
         Assert.Contains("dotnet-version: '11.0.x'", workflowYaml);
-        var install = workflowYaml.IndexOf("dotnet tool install --global Cubebuilder.ControllerTools.Cli", StringComparison.Ordinal);
+        var install = workflowYaml.IndexOf("make controller-gen CONTROLLER_GEN=\"$PWD/bin/controller-gen\"", StringComparison.Ordinal);
         var addPath = workflowYaml.IndexOf("$GITHUB_PATH", StringComparison.Ordinal);
         var build = workflowYaml.IndexOf("make docker-build", StringComparison.Ordinal);
-        Assert.True(install > workflowYaml.IndexOf("actions/setup-dotnet@v4", StringComparison.Ordinal)
+        Assert.True(install > workflowYaml.IndexOf(setup, StringComparison.Ordinal)
                     && addPath > install && build > addPath);
 
         // Categorized resource template directories

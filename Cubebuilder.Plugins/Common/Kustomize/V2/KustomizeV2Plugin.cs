@@ -18,7 +18,7 @@ public sealed class KustomizeV2Plugin :
     IDescribablePlugin
 {
     public const string PluginName = "kustomize.common.cubebuilder.io";
-    public const string KustomizeVersion = "v5.8.1";
+    public const string KustomizeVersion = "v5.8.3";
 
     private static readonly PluginVersion PluginVer = new(2);
     private static readonly IReadOnlyList<ProjectVersion> SupportedVersions = [ProjectVersion.V3];

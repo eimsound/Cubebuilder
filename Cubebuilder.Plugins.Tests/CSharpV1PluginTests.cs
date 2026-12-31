@@ -3,6 +3,7 @@ using Cubebuilder.Cli;
 using Cubebuilder.Core.Config;
 using Cubebuilder.Core.Model;
 using Cubebuilder.Core.Plugin;
+using Cubebuilder.Plugins.Common;
 using Cubebuilder.Plugins.Common.Kustomize.V2;
 using Cubebuilder.Plugins.CSharp;
 using Cubebuilder.Plugins.CSharp.V1;
@@ -1220,7 +1221,15 @@ public sealed class CSharpV1PluginTests
 
         Assert.Contains("make test", fs.ReadAllText(".github/workflows/test.yml"));
         Assert.Contains("make lint", fs.ReadAllText(".github/workflows/lint.yml"));
-        Assert.Contains("make test-e2e", fs.ReadAllText(".github/workflows/test-e2e.yml"));
+        var e2eWorkflow = fs.ReadAllText(".github/workflows/test-e2e.yml");
+        Assert.Contains("make test-e2e", e2eWorkflow);
+        Assert.Contains("https://kind.sigs.k8s.io/dl/v0.33.0/kind-linux-amd64", e2eWorkflow);
+        foreach (var name in new[] { "test", "lint", "test-e2e" })
+        {
+            var workflow = fs.ReadAllText($".github/workflows/{name}.yml");
+            Assert.Contains($"uses: {WorkflowDependencies.Checkout}", workflow);
+            Assert.Contains($"uses: {WorkflowDependencies.SetupDotNet}", workflow);
+        }
     }
 
     [Theory]

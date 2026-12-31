@@ -1,4 +1,6 @@
 using Cubebuilder.Core.Machinery;
+using Cubebuilder.Plugins.Common;
+using Cubebuilder.Plugins.CSharp;
 
 namespace Cubebuilder.Plugins.Optional.AutoUpdate.V1Alpha.Templates;
 
@@ -15,7 +17,8 @@ internal sealed class AutoUpdateWorkflowTemplate : TemplateBase
 
         SetDelimiters("[[", "]]");
         IfExistsAction = IfExistsAction.OverwriteFile;
-        TemplateBody = """
+        var channel = CSharpPluginConstants.DefaultRuntimeVersion.Contains('-') ? " --prerelease" : "";
+        TemplateBody = $$$"""
             name: Auto Update
 
             # The 'cubebuilder alpha update' command requires write access to the repository to create a branch
@@ -40,7 +43,7 @@ internal sealed class AutoUpdateWorkflowTemplate : TemplateBase
 
                 steps:
                 - name: Checkout repository
-                  uses: actions/checkout@v4
+                  uses: {{{WorkflowDependencies.Checkout}}}
                   with:
                     token: ${{ secrets.GITHUB_TOKEN }}
                     fetch-depth: 0
@@ -52,13 +55,13 @@ internal sealed class AutoUpdateWorkflowTemplate : TemplateBase
                     git config --global user.email "github-actions[bot]@users.noreply.github.com"
 
                 - name: Setup .NET
-                  uses: actions/setup-dotnet@v4
+                  uses: {{{WorkflowDependencies.SetupDotNet}}}
                   with:
                     dotnet-version: '11.0.x'
 
                 - name: Install Cubebuilder
                   run: |
-                    dotnet tool install --global cubebuilder || dotnet tool update --global cubebuilder
+                    dotnet tool install --global cubebuilder{{{channel}}} || dotnet tool update --global cubebuilder{{{channel}}}
                     cubebuilder version
 
                 - name: Run cubebuilder alpha update

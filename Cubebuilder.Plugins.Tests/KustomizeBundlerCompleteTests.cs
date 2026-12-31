@@ -844,7 +844,7 @@ public sealed class KustomizeBundlerCompleteTests
         Assert.Equal("ConfigMap", result[0].Kind);
         Assert.Equal("path: ../base/secret.yaml\n", result[1].Annotations["config.kubernetes.io/origin"]);
         Assert.Contains("PrefixTransformer", result[1].Annotations["alpha.config.kubernetes.io/transformations"]);
-        Assert.Equal("kustomize-v5.8.1", result[0].Labels["app.kubernetes.io/managed-by"]);
+        Assert.Equal("kustomize-v5.8.3", result[0].Labels["app.kubernetes.io/managed-by"]);
         CompareToKustomize(fs, result);
     }
 

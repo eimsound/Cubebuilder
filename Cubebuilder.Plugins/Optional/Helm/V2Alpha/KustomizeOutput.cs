@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json.Nodes;
+using Cubebuilder.Plugins.Common.Kustomize.V2;
 
 namespace Cubebuilder.Plugins.Optional.Helm.V2Alpha;
 
@@ -42,7 +43,7 @@ internal static partial class KustomizeManifestBundler
                 switch (option)
                 {
                     case "managedByLabel":
-                        EnsureNestedObject(obj, "metadata", "labels").TryAdd("app.kubernetes.io/managed-by", "kustomize-v5.8.1");
+                        EnsureNestedObject(obj, "metadata", "labels").TryAdd("app.kubernetes.io/managed-by", "kustomize-" + KustomizeV2Plugin.KustomizeVersion);
                         break;
                     case "originAnnotations":
                         EnsureNestedObject(obj, "metadata", "annotations")["config.kubernetes.io/origin"] = resource.Origin;
