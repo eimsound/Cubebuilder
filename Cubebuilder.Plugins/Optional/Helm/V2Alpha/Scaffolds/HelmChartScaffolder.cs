@@ -72,6 +72,11 @@ internal sealed class HelmChartScaffolder(IConfig config, string manifestsFile, 
                 ChartName = analysis.ChartName,
                 Force = _force
             },
+            new HelmResourceFileTemplate
+            {
+                Path = $"{trimmedOutput}/chart/templates/_cubebuilder-webhook.tpl",
+                RenderedManifest = WebhookTlsTemplate.Render(analysis.ChartName)
+            },
             new NotesTxtTemplate
             {
                 OutputDir = trimmedOutput,

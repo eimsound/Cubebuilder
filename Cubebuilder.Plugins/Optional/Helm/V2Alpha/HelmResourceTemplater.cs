@@ -147,42 +147,49 @@ internal sealed class HelmResourceTemplater
             }
         }
 
-        // Template webhook clientConfig.service.name and namespace in WebhookConfigurations
-        if (copy.GetNestedArray("webhooks") is { } webhooks)
+        // Only change the trust root for services in the operator namespace. A URL or
+        // a service in another namespace can have its own, unrelated CA.
+        void TemplateWebhookClient(JsonObject client)
         {
-            foreach (var item in webhooks)
-            {
-                if (item is JsonObject wh
-                    && wh["clientConfig"] is JsonObject cc
-                    && cc["service"] is JsonObject svc)
-                {
-                    TemplateReference(svc, "name", "Service", ns: svc["namespace"]?.ToString());
-                    if (IsOperatorNamespace(svc["namespace"]?.ToString()))
-                    {
-                        svc["namespace"] = releaseNamespace;
-                    }
+            if (client["service"] is not JsonObject service) return;
+            var ns = service["namespace"]?.ToString();
+            TemplateReference(service, "name", "Service", ns: ns);
+            if (!IsOperatorNamespace(ns)) return;
+            service["namespace"] = releaseNamespace;
 
-                }
-            }
+            var body = "caBundle: {{ .Values.webhook.caBundle | quote }}";
+            if (client["caBundle"] is { } original)
+                body += "\n{{- else }}\n" + Yaml(new JsonObject { ["caBundle"] = original.DeepClone() });
+            var token = $"{_prefix}ca{blocks.Count}_";
+            blocks[token] = ("not .Values.certManager.enabled", body);
+            client["caBundle"] = token;
         }
 
-        // Template CRD conversion webhook clientConfig.service.name and namespace
-        if (copy.Kind == "CustomResourceDefinition"
-            && copy.GetNestedObject("spec", "conversion", "webhook", "clientConfig", "service") is { } convSvc)
+        if (category == "webhook" && copy.GetNestedArray("webhooks") is { } webhooks)
         {
-            var touched = TemplateReference(convSvc, "name", "Service", ns: convSvc["namespace"]?.ToString());
-            if (IsOperatorNamespace(convSvc["namespace"]?.ToString()))
-            {
-                convSvc["namespace"] = releaseNamespace;
-                touched = true;
-            }
+            foreach (var item in webhooks.OfType<JsonObject>())
+                if (item["clientConfig"] is JsonObject client)
+                    TemplateWebhookClient(client);
+        }
 
-            if (touched)
+        if (category == "crd" && copy.GetNestedObject("spec", "conversion") is { } conversion
+            && conversion["strategy"]?.ToString() == "Webhook")
+        {
+            if (conversion["webhook"]?["clientConfig"] is JsonObject client)
+                TemplateWebhookClient(client);
+            blocks[_prefix + "conversion_"] = (WebhookCondition,
+                "conversion:\n" + Indent(ExpandBlocks(Yaml(conversion)), 2));
+            copy.SetNestedValue(_prefix + "conversion_", "spec", "conversion");
+        }
+
+        if (category is "webhook" or "crd" && copy.GetNestedObject("metadata", "annotations") is { } injectionAnnotations)
+        {
+            foreach (var key in new[] { "cert-manager.io/inject-ca-from", "cert-manager.io/inject-ca-from-secret", "cert-manager.io/inject-apiserver-ca" })
             {
-                var conversion = copy.GetNestedObject("spec", "conversion")!;
-                blocks[_prefix + "conversion_"] = (WebhookCondition,
-                    "conversion:\n" + Indent(Yaml(conversion), 2));
-                copy.SetNestedValue(_prefix + "conversion_", "spec", "conversion");
+                if (injectionAnnotations[key] is not { } value) continue;
+                var token = $"{_prefix}annotation{blocks.Count}_";
+                blocks[token] = (ManagedWebhookCondition, Yaml(new JsonObject { [key] = value.DeepClone() }));
+                injectionAnnotations[key] = token;
             }
         }
 
@@ -328,6 +335,7 @@ internal sealed class HelmResourceTemplater
             return expression == name ? null : RegisterToken(expression);
         });
 
+        string? externalCertPath = null;
         // For the manager Deployment, substitute templated Helm values placeholders
         if (category == "manager" && copy.Kind == "Deployment")
         {
@@ -357,12 +365,52 @@ internal sealed class HelmResourceTemplater
                     if (analysis.Features.HasWebhook) EnsurePort("webhook", analysis.Features.WebhookPort);
                 }
                 TemplateList(manager, "ports");
-                TemplateList(manager, "volumeMounts");
-                TemplateList(pod, "volumes");
+                var certArg = ManifestAnalyzer.NormalizeArgs(analysis.Manager.Args)
+                    .LastOrDefault(a => a.StartsWith("--webhook-cert-path=", StringComparison.Ordinal));
+                var configuredPath = certArg?["--webhook-cert-path=".Length..];
+                var certPath = string.IsNullOrEmpty(configuredPath)
+                    ? "/tmp/k8s-webhook-server/serving-certs" : configuredPath;
+                var mounts = (manager["volumeMounts"] as JsonArray)?.OfType<JsonObject>();
+                var certMount = mounts?.FirstOrDefault(m => m["mountPath"]?.ToString() == certPath);
+                if (certMount is null && string.IsNullOrEmpty(configuredPath))
+                {
+                    certMount = mounts?.FirstOrDefault(m => m["name"]?.ToString() is "webhook-certs" or "serving-certs");
+                    certPath = certMount?["mountPath"]?.ToString() ?? certPath;
+                }
+                var volumeName = certMount?["name"]?.ToString() ?? "webhook-certs";
+                TemplateList(manager, "volumeMounts", volumeName);
+                TemplateList(pod, "volumes", volumeName);
+
+                // A custom bundle may omit the cert-manager patch entirely. Always supply
+                // a required Secret volume, read-only mount and matching path in external mode.
+                if (analysis.Features.HasWebhook || certMount is not null || certArg is not null ||
+                    analysis.Resources.WebhookServices.Count > 0 || analysis.Resources.WebhookConfigurations.Count > 0)
+                {
+                    if (string.IsNullOrEmpty(configuredPath))
+                        externalCertPath = certPath;
+                    AddExternalItem(manager, "volumeMounts", new JsonObject
+                    {
+                        ["name"] = volumeName, ["mountPath"] = certPath, ["readOnly"] = true
+                    });
+                    AddExternalItem(pod, "volumes", new JsonObject
+                    {
+                        ["name"] = volumeName,
+                        ["secret"] = new JsonObject { ["secretName"] = RegisterToken("{{ .Values.webhook.secretName | quote }}") }
+                    });
+                }
             }
         }
 
-        void TemplateList(JsonObject parent, string field)
+        void AddExternalItem(JsonObject parent, string field, JsonObject item)
+        {
+            if (parent[field] is not JsonArray items)
+                parent[field] = items = [];
+            var token = $"{_prefix}item{blocks.Count}_";
+            blocks[token] = (ExternalWebhookCondition, "- " + Indent(Yaml(item), 2).TrimStart());
+            items.Add((JsonNode)token);
+        }
+
+        void TemplateList(JsonObject parent, string field, string? certVolume = null)
         {
             if (parent[field] is not JsonArray items) return;
             for (var i = 0; i < items.Count; i++)
@@ -370,8 +418,9 @@ internal sealed class HelmResourceTemplater
                 if (items[i] is not JsonObject item) continue;
                 var name = item["name"]?.ToString() ?? string.Empty;
                 var port = item["containerPort"]?.ToString();
-                var webhook = name.Contains("webhook", StringComparison.OrdinalIgnoreCase)
-                    || name == "serving-certs" || port == analysis.Features.WebhookPort.ToString();
+                var webhook = field == "ports"
+                    ? name.Contains("webhook", StringComparison.OrdinalIgnoreCase) || port == analysis.Features.WebhookPort.ToString()
+                    : name == certVolume;
                 var metrics = name.Contains("metrics", StringComparison.OrdinalIgnoreCase)
                     || port == analysis.Features.MetricsPort.ToString();
                 if (!metrics && !webhook) continue;
@@ -380,9 +429,9 @@ internal sealed class HelmResourceTemplater
                 {
                     item["containerPort"] = webhook ? webhookPort : metricsPort;
                 }
-                else if (metrics)
+                else
                 {
-                    condition = "and .Values.metrics.enabled .Values.certManager.enabled";
+                    condition = webhook ? ManagedWebhookCondition : "and .Values.metrics.enabled .Values.certManager.enabled";
                 }
                 var token = $"{_prefix}item{blocks.Count}_";
                 blocks[token] = (condition, "- " + Indent(Yaml(item), 2).TrimStart());
@@ -390,10 +439,10 @@ internal sealed class HelmResourceTemplater
             }
         }
 
-        var yaml = EscapeLiteral(copy.ToYaml());
-        if (blocks.Count > 0)
+        string ExpandBlocks(string source)
         {
-            var lines = yaml.ReplaceLineEndings("\n").Split('\n');
+            if (blocks.Count == 0) return source;
+            var lines = source.ReplaceLineEndings("\n").Split('\n');
             for (var i = 0; i < lines.Length; i++)
             {
                 var token = lines[i].Split(' ')[^1].Trim('"', '\'');
@@ -401,8 +450,10 @@ internal sealed class HelmResourceTemplater
                 lines[i] = "{{- if " + block.Condition + " }}\n" +
                     Indent(block.Body, GetIndent(lines[i]).Length) + "\n{{- end }}";
             }
-            yaml = string.Join('\n', lines);
+            return string.Join('\n', lines);
         }
+
+        var yaml = ExpandBlocks(EscapeLiteral(copy.ToYaml()));
 
         // Replace registered expression tokens cleanly (stripping any YAML quotes added around the placeholder)
         foreach (var (token, expression) in tokens)
@@ -420,7 +471,7 @@ internal sealed class HelmResourceTemplater
 
         if (category == "manager" && copy.Kind == "Deployment")
         {
-            yaml = ReplaceManagerDeploymentPlaceholders(yaml, analysis);
+            yaml = ReplaceManagerDeploymentPlaceholders(yaml, analysis, externalCertPath);
         }
 
         var condition = GetConditionForResource(category, resource);
@@ -507,7 +558,7 @@ internal sealed class HelmResourceTemplater
         return candidate;
     }
 
-    private static string? GetConditionForResource(string category, UnstructuredObject resource) =>
+    private string? GetConditionForResource(string category, UnstructuredObject resource) =>
         category switch
         {
             "crd" => ".Values.crd.enabled",
@@ -519,14 +570,19 @@ internal sealed class HelmResourceTemplater
             "cert-manager" when resource.Kind == "Certificate" =>
                 resource.Name.Contains("metrics", StringComparison.OrdinalIgnoreCase)
                     ? "and .Values.certManager.enabled .Values.metrics.enabled"
-                    : WebhookCondition,
+                    : ManagedWebhookCondition,
             "cert-manager" => ".Values.certManager.enabled",
             "prometheus" => "and .Values.prometheus.enabled .Values.metrics.enabled",
+            "network-policy" when resource.Name == "allow-webhook-traffic" ||
+                                  resource.Name == _analysis.DetectedPrefix + "-allow-webhook-traffic" =>
+                $"and .Values.networkPolicy.enabled ({WebhookCondition})",
             "network-policy" => ".Values.networkPolicy.enabled",
             _ => null
         };
 
-    private const string WebhookCondition = "and .Values.webhook.enabled .Values.certManager.enabled";
+    private string WebhookCondition => $"include \"{_analysis.ChartName}.webhookEnabled\" .";
+    private string ExternalWebhookCondition => $"and (not .Values.certManager.enabled) ({WebhookCondition})";
+    private const string ManagedWebhookCondition = "and .Values.webhook.enabled .Values.certManager.enabled";
 
     private static string Indent(string text, int count)
     {
@@ -575,13 +631,7 @@ internal sealed class HelmResourceTemplater
 
         foreach (var line in lines)
         {
-            if (line.TrimStart().StartsWith("cert-manager.io/inject-ca-from:", StringComparison.Ordinal))
-            {
-                sb.AppendLine("{{- if " + WebhookCondition + " }}");
-                sb.AppendLine(line);
-                sb.AppendLine("{{- end }}");
-            }
-            else if (line.Contains(_prefix + "crd_keep_", StringComparison.Ordinal))
+            if (line.Contains(_prefix + "crd_keep_", StringComparison.Ordinal))
             {
                 var indent = GetIndent(line);
                 sb.AppendLine("{{- if .Values.crd.keep }}");
@@ -614,7 +664,7 @@ internal sealed class HelmResourceTemplater
         sb.AppendLine("{{- end }}{{- end }}{{- end }}{{- end }}");
     }
 
-    private string ReplaceManagerDeploymentPlaceholders(string yaml, ManifestAnalysisResult analysis)
+    private string ReplaceManagerDeploymentPlaceholders(string yaml, ManifestAnalysisResult analysis, string? externalCertPath)
     {
         var lines = yaml.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
         var sb = new StringBuilder(yaml.Length + 512);
@@ -662,11 +712,18 @@ internal sealed class HelmResourceTemplater
                 var argPrefix = indent + "  - ";
                 sb.Append(argPrefix).AppendLine("--metrics-bind-address={{ if .Values.metrics.enabled }}:{{ .Values.metrics.port }}{{ else }}0{{ end }}");
                 sb.Append(argPrefix).AppendLine("--webhook-port={{ if " + WebhookCondition + " }}{{ .Values.webhook.port }}{{ else }}-1{{ end }}");
+                if (externalCertPath is not null)
+                {
+                    sb.Append("{{- if ").Append(ExternalWebhookCondition).AppendLine(" }}");
+                    sb.Append(argPrefix).AppendLine(EscapeLiteral(JsonValue.Create("--webhook-cert-path=" + externalCertPath)!.ToJsonString()));
+                    sb.AppendLine("{{- end }}");
+                }
                 foreach (var arg in ManifestAnalyzer.NormalizeArgs(analysis.Manager.Args))
                 {
                     var metrics = arg.StartsWith("--metrics-cert-", StringComparison.Ordinal);
                     if (!metrics && !arg.StartsWith("--webhook-cert-", StringComparison.Ordinal)) continue;
                     var condition = metrics ? "and .Values.metrics.enabled .Values.certManager.enabled" : WebhookCondition;
+                    if (arg == "--webhook-cert-path=") condition = ManagedWebhookCondition;
                     sb.Append("{{- if ").Append(condition).AppendLine(" }}");
                     sb.Append(argPrefix).AppendLine(EscapeLiteral(JsonValue.Create(arg)!.ToJsonString()));
                     sb.AppendLine("{{- end }}");

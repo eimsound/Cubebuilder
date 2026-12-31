@@ -277,6 +277,8 @@ public sealed class HelmPluginTests
         Assert.Contains("crd:\n  enabled: true", valuesYaml);
         Assert.Contains("webhook:\n  enabled: true", valuesYaml);
         Assert.Contains("certManager:\n  enabled: true", valuesYaml);
+        Assert.Contains("  secretName: \"\"", valuesYaml);
+        Assert.Contains("  caBundle: \"\"", valuesYaml);
         Assert.Contains("metrics:\n  enabled: true", valuesYaml);
         Assert.Contains("prometheus:\n  enabled: true", valuesYaml);
         Assert.Contains("networkPolicy:\n  enabled: true", valuesYaml);
@@ -502,13 +504,15 @@ public sealed class HelmPluginTests
         Assert.Contains("{{ .Values.manager.image.repository }}@{{ .Values.manager.image.digest }}", managerTpl);
     }
 
-    [Fact]
-    public void ManagerFirstArgs_AndConditionalReferences_RenderAsAValidChart()
+    [Theory]
+    [InlineData("webhook-certs", "/certs", true)]
+    [InlineData("webhook-server-certs", "/tmp/k8s-webhook-server/serving-certs", false)]
+    public void ManagerFirstArgs_AndConditionalReferences_RenderAsAValidChart(string volumeName, string certPath, bool explicitPath)
     {
-        var manifest = SampleInstallYaml.Replace("- name: manager", """
+        var manifest = SampleInstallYaml.Replace("- name: manager", $"""
             - args:
                     - --webhook-port=9443
-                    - --webhook-cert-path=/certs
+                    {(explicitPath ? "- --webhook-cert-path=" + certPath : "")}
                     - --metrics-bind-address=:8443
                     - --leader-elect
                     name: manager
@@ -518,10 +522,10 @@ public sealed class HelmPluginTests
                     - name: metrics
                       containerPort: 8443
                     volumeMounts:
-                    - name: webhook-certs
-                      mountPath: /certs
+                    - name: {volumeName}
+                      mountPath: {certPath}
             """).Replace("        args:\n        - --leader-elect\n        - --metrics-bind-address=:8443\n        - --health-probe-bind-address=:8081\n", "")
-            .Replace("      containers:", "      volumes:\n      - name: webhook-certs\n        secret:\n          secretName: webhook-server-cert\n      containers:")
+            .Replace("      containers:", $"      volumes:\n      - name: {volumeName}\n        secret:\n          secretName: webhook-server-cert\n      containers:")
             .Replace("value: debug", "value: \"one\\ntwo\\tthree\"")
             .Replace("  scope: Namespaced", "  scope: Namespaced\n  description: 'literal {{ missing.call }}'")
             .Replace("subjects:\n", "subjects:\n- kind: ServiceAccount\n  name: external\n  namespace: outside\n");
@@ -557,6 +561,21 @@ public sealed class HelmPluginTests
             var lintResult = renderer.Run(helm, "", ["lint", "dist/chart"], dir);
             Assert.True(lintResult.Succeeded, lintResult.StandardOutput + "\n" + lintResult.StandardError);
 
+            var external = renderer.Run(helm, "", ["template", "demo", "dist/chart", "--set",
+                "certManager.enabled=false,webhook.secretName=provided-tls,webhook.caBundle=Y2E="], dir);
+            Assert.True(external.Succeeded, external.StandardError);
+            var deployment = UnstructuredObject.FromYamlDocuments(external.StandardOutput).Single(d => d.Kind == "Deployment");
+            var managerContainer = ManifestAnalyzer.FindManagerContainer(deployment)!;
+            Assert.Contains("--webhook-cert-path=" + certPath, external.StandardOutput);
+            var mount = Assert.Single(managerContainer["volumeMounts"]!.AsArray())!;
+            Assert.Equal(certPath, mount["mountPath"]!.ToString());
+            Assert.Equal(volumeName, mount["name"]!.ToString());
+            Assert.True(mount["readOnly"]!.GetValue<bool>());
+            var volume = Assert.Single(deployment.GetNestedArray("spec", "template", "spec", "volumes")!);
+            Assert.Equal(volumeName, volume!["name"]!.ToString());
+            Assert.Equal("provided-tls", volume!["secret"]!["secretName"]!.ToString());
+            Assert.DoesNotContain("webhook-server-cert", external.StandardOutput);
+
             foreach (var flags in new[] { "webhook.port=9444,metrics.port=8444", "webhook.enabled=false", "certManager.enabled=false", "metrics.enabled=false" })
             {
                 var result = renderer.Run(helm, "", ["template", "demo", "dist/chart", "--set", flags], dir);
@@ -569,7 +588,9 @@ public sealed class HelmPluginTests
                 if (flags is "webhook.enabled=false" or "certManager.enabled=false")
                 {
                     Assert.Contains("--webhook-port=-1", rendered);
-                    Assert.DoesNotContain("webhook-certs", rendered);
+                    Assert.DoesNotContain(volumeName, rendered);
+                    Assert.DoesNotContain(certPath, rendered);
+                    Assert.DoesNotContain("webhook-server-cert", rendered);
                     Assert.DoesNotContain("conversion:", rendered);
                     Assert.DoesNotContain("kind: ValidatingWebhookConfiguration", rendered);
                 }
@@ -581,6 +602,14 @@ public sealed class HelmPluginTests
                 }
                 else
                 {
+                    var managedMount = Assert.Single(container!["volumeMounts"]!.AsArray())!;
+                    Assert.Equal(volumeName, managedMount["name"]!.ToString());
+                    Assert.Equal(certPath, managedMount["mountPath"]!.ToString());
+                    var managedVolume = Assert.Single(documents.Single(d => d.Kind == "Deployment")
+                        .GetNestedArray("spec", "template", "spec", "volumes")!)!;
+                    Assert.Equal(volumeName, managedVolume["name"]!.ToString());
+                    Assert.Equal(documents.Single(d => d.Kind == "Certificate").GetNestedString("spec", "secretName"),
+                        managedVolume["secret"]!["secretName"]!.ToString());
                     Assert.Contains("--webhook-port=9444", rendered);
                     Assert.Contains("containerPort: 9444", rendered);
                     Assert.Contains("targetPort: 9444", rendered);
@@ -592,6 +621,158 @@ public sealed class HelmPluginTests
         finally
         {
             if (Directory.Exists(dir)) Directory.Delete(dir, true);
+        }
+    }
+
+    [Fact]
+    public void WebhookTls_RenderedChartSwitchesAllClientsAndManagerTogether()
+    {
+        // No webhook volume or cert-path in the input. Exercise the external-only fallback.
+        var manifest = SampleInstallYaml + "\n---\n" + """
+            apiVersion: admissionregistration.k8s.io/v1
+            kind: MutatingWebhookConfiguration
+            metadata:
+              name: demo-op-mutating-webhook-configuration
+              annotations:
+                cert-manager.io/inject-ca-from: demo-op-system/demo-op-serving-cert
+                example.org/keep: retained
+            webhooks:
+            - name: first.example.org
+              clientConfig:
+                service: {name: demo-op-webhook-service, namespace: demo-op-system, path: /one}
+                caBundle: b2xk
+            - name: second.example.org
+              clientConfig:
+                service: {name: demo-op-webhook-service, namespace: demo-op-system, path: /two}
+            - name: remote.example.org
+              clientConfig: {url: "https://remote.example.org", caBundle: cmVtb3Rl}
+            ---
+            apiVersion: networking.k8s.io/v1
+            kind: NetworkPolicy
+            metadata: {name: demo-op-allow-webhook-traffic, namespace: demo-op-system}
+            spec:
+              ingress:
+              - ports: [{port: 9443, protocol: TCP}]
+            """;
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            var fs = new OsFileSystem(dir.FullName, confineToBasePath: true);
+            fs.WriteAllText("dist/install.yaml", manifest);
+            ScaffoldChart(fs);
+            var helper = fs.ReadAllText("dist/chart/templates/_cubebuilder-webhook.tpl");
+            Assert.Contains("webhook.secretName", helper);
+            Assert.Contains("webhook.caBundle", helper);
+            var manager = fs.ReadAllText(Assert.Single(fs.EnumerateFiles("dist/chart/templates/manager")));
+            Assert.Contains("{{ .Values.webhook.secretName | quote }}", manager);
+            var crd = fs.ReadAllText(Assert.Single(fs.EnumerateFiles("dist/chart/templates/crd")));
+            Assert.Contains("caBundle: {{ .Values.webhook.caBundle | quote }}", crd);
+
+            if (Environment.GetEnvironmentVariable("CUBEBUILDER_HELM") is not { Length: > 0 } helm) return;
+            var runner = new External.DefaultExternalProcessRunner();
+            string Render(string flags, string? error = null)
+            {
+                var result = runner.Run(helm, "", ["template", "demo", "dist/chart", "--namespace", "prod", "--set", flags], dir.FullName);
+                if (error is null) Assert.True(result.Succeeded, result.StandardError);
+                else
+                {
+                    Assert.False(result.Succeeded);
+                    Assert.Contains(error, result.StandardError);
+                }
+                return result.StandardOutput;
+            }
+
+            const string tls = "webhook.secretName=existing-tls,webhook.caBundle=Y2E=";
+            const string external = "certManager.enabled=false," + tls;
+            var output = Render(external + ",webhook.port=9555");
+            var docs = UnstructuredObject.FromYamlDocuments(output);
+            UnstructuredObject Resource(string kind) => docs.Single(d => d.Kind == kind);
+            Assert.DoesNotContain(docs, d => d.Kind is "Issuer" or "Certificate" or "Secret");
+            Assert.DoesNotContain("cert-manager.io/inject-", output);
+            Assert.Contains("--webhook-port=9555", output);
+            Assert.Contains("containerPort: 9555", output);
+            Assert.Contains("--webhook-cert-path=/tmp/k8s-webhook-server/serving-certs", output);
+            var pod = Resource("Deployment").GetNestedObject("spec", "template", "spec")!;
+            var mount = ManifestAnalyzer.FindManagerContainer(Resource("Deployment"))!["volumeMounts"]![0]!;
+            Assert.Equal("/tmp/k8s-webhook-server/serving-certs", mount["mountPath"]!.ToString());
+            Assert.True(mount["readOnly"]!.GetValue<bool>());
+            Assert.Equal(mount["name"]!.ToString(), pod["volumes"]![0]!["name"]!.ToString());
+            Assert.Equal("existing-tls", pod["volumes"]![0]!["secret"]!["secretName"]!.ToString());
+            var service = docs.Single(d => d.Kind == "Service" && d.Name.EndsWith("-webhook-service", StringComparison.Ordinal));
+            Assert.Equal("9555", service.GetNestedArray("spec", "ports")![0]!["targetPort"]!.ToString());
+            Assert.Contains(docs, d => d.Kind == "NetworkPolicy" && d.Name.EndsWith("allow-webhook-traffic", StringComparison.Ordinal));
+            var mutating = Resource("MutatingWebhookConfiguration");
+            Assert.Equal("retained", mutating.Annotations["example.org/keep"]);
+            var entries = mutating.GetNestedArray("webhooks")!;
+            Assert.Equal("cmVtb3Rl", entries[2]!["clientConfig"]!["caBundle"]!.ToString());
+            foreach (var client in new System.Text.Json.Nodes.JsonNode?[]
+            {
+                entries[0]!["clientConfig"], entries[1]!["clientConfig"],
+                Resource("ValidatingWebhookConfiguration").GetNestedArray("webhooks")![0]!["clientConfig"],
+                Resource("CustomResourceDefinition").GetNestedObject("spec", "conversion", "webhook", "clientConfig")
+            })
+            {
+                Assert.Equal("Y2E=", client!["caBundle"]!.ToString());
+                Assert.Equal(service.Name, client["service"]!["name"]!.ToString());
+                Assert.Equal("prod", client["service"]!["namespace"]!.ToString());
+            }
+
+            var managed = Render(tls);
+            Assert.Contains("kind: Certificate", managed);
+            Assert.Contains("kind: Issuer", managed);
+            Assert.Contains("caBundle: b2xk", managed);
+            Assert.DoesNotContain("Y2E=", managed);
+            Assert.DoesNotContain("existing-tls", managed);
+            var managedDocs = UnstructuredObject.FromYamlDocuments(managed);
+            var certificate = managedDocs.Single(d => d.Kind == "Certificate");
+            foreach (var kind in new[] { "MutatingWebhookConfiguration", "ValidatingWebhookConfiguration", "CustomResourceDefinition" })
+                Assert.Equal("prod/" + certificate.Name, managedDocs.Single(d => d.Kind == kind).Annotations["cert-manager.io/inject-ca-from"]);
+
+            foreach (var flags in new[] { "certManager.enabled=false", external + ",webhook.enabled=false" })
+            {
+                var disabled = Render(flags);
+                Assert.Contains("--webhook-port=-1", disabled);
+                Assert.Contains("kind: CustomResourceDefinition", disabled);
+                Assert.Contains("allow-metrics-traffic", disabled);
+                foreach (var removed in new[] { "webhook-service", "allow-webhook-traffic", "WebhookConfiguration",
+                             "conversion:", "inject-ca", "webhook-certs", "--webhook-cert-", "containerPort: 9443", "existing-tls", "Y2E=" })
+                    Assert.DoesNotContain(removed, disabled);
+            }
+
+            Render("certManager.enabled=false,webhook.secretName=only-secret", "webhook.caBundle");
+            Render("certManager.enabled=false,webhook.caBundle=Y2E=", "webhook.secretName");
+            Render(external + ",webhook.secretName=Invalid_Name", "webhook.secretName");
+            Render(external + ",webhook.caBundle=bad!", "webhook.caBundle");
+
+            // Simulate an upgrade that preserves a values file predating external TLS.
+            const string valuesPath = "dist/chart/values.yaml";
+            var legacy = fs.ReadAllText(valuesPath).ReplaceLineEndings("\n")
+                .Replace("  secretName: \"\"", "")
+                .Replace("  caBundle: \"\"", "");
+            fs.WriteAllText(valuesPath, legacy);
+            ScaffoldChart(fs);
+            Assert.Equal(legacy, fs.ReadAllText(valuesPath));
+            Assert.Contains("--webhook-port=-1", Render("certManager.enabled=false"));
+            Assert.Contains("kind: Certificate", Render("certManager.enabled=true"));
+            Assert.Contains("existing-tls", Render(external));
+            Render("certManager.enabled=false,webhook.secretName=only-secret", "webhook.caBundle");
+
+            foreach (var key in new[] { "secretName", "caBundle" })
+            {
+                foreach (var value in new[] { "false", "0", "[]", "{}" })
+                {
+                    fs.WriteAllText(valuesPath, legacy.Replace("webhook:\n", $"webhook:\n  {key}: {value}\n"));
+                    Render("certManager.enabled=false", "must be strings");
+                }
+            }
+            // Managed and explicitly disabled modes ignore invalid external values.
+            fs.WriteAllText(valuesPath, legacy.Replace("webhook:\n", "webhook:\n  secretName: false\n  caBundle: []\n"));
+            Assert.Contains("--webhook-port=-1", Render("webhook.enabled=false,certManager.enabled=false"));
+            Assert.Contains("kind: Certificate", Render("certManager.enabled=true"));
+        }
+        finally
+        {
+            dir.Delete(true);
         }
     }
 

@@ -29,9 +29,9 @@ helm lint dist/chart
 helm template demo dist/chart
 ```
 
-插件默认将 `config/default` 的内容合并到 `dist/install.yaml`，把 chart 写入 `dist/chart/`，并创建 `.github/workflows/test-chart.yml`。启用证书时，集群中需要安装 cert-manager。部署前请检查 [Webhook 配置](webhooks.md)。
+插件默认将 `config/default` 的内容合并到 `dist/install.yaml`，把 chart 写入 `dist/chart/`，并创建 `.github/workflows/test-chart.yml`。部署前请检查 [Webhook 配置](webhooks.md)。
 
-每次运行都会替换 `dist/chart/templates/` 下自动生成的资源目录。自定义模板请放在这些目录之外。插件默认保留已有的 `values.yaml` 和辅助模板。传入 `--force` 会覆盖这些文件，但会保留 `Chart.yaml`。
+每次运行都会替换 `dist/chart/templates/` 下自动生成的资源目录和 `_cubebuilder-webhook.tpl`。自定义模板请放在这些目录之外。插件默认保留已有的 `values.yaml` 和 `_helpers.tpl`。传入 `--force` 会覆盖这些文件，但会保留 `Chart.yaml`。
 
 要使用自己合并的清单，请将其保存在 `dist/install.yaml` 以外的路径。下例读取已有文件，把 chart 写入 `charts/chart/`。
 
@@ -41,6 +41,25 @@ cubebuilder edit --plugins=helm/v2-alpha \
 ```
 
 [重新生成项目](cli.md)时，CLI 会复用已保存的清单。修改默认 Kustomize 配置后，先重新运行 Helm 插件，再重新生成项目。如果你指定了自定义清单，请先更新对应文件。
+
+### Webhook TLS
+
+对于包含 Webhook 的项目，生成的 chart 默认开启 `webhook.enabled` 和 `certManager.enabled`。请先在集群中安装 cert-manager。此时 chart 使用清单中的 Certificate 和 CA 注入注解，忽略外部 TLS 配置。
+
+要自行管理 TLS，请在 Helm release 所在的命名空间中创建名为 `operator-tls` 的 TLS Secret，包含 `tls.crt` 和 `tls.key`。服务端证书的 DNS 名称必须覆盖 `<渲染后的 Webhook Service 名称>.<命名空间>.svc`。将签发服务端证书的 CA 证书链保存为 PEM 文件，然后运行以下命令。
+
+```bash
+helm template demo dist/chart --namespace demo-system \
+  --set webhook.enabled=true,certManager.enabled=false \
+  --set-string webhook.secretName=operator-tls \
+  --set-string webhook.caBundle="$(base64 < ca.pem | tr -d '\r\n')"
+```
+
+请将整个 PEM 文件（包括证书的起止标记）编码成单行 Base64 字符串，再填入 `webhook.caBundle`。chart 检查 Secret 名称和 Base64 编码，将该字符串原样传给 Kubernetes，不解析 PEM 或验证证书。安装前请核对 Secret 内容、证书域名和信任链。
+
+管理器以只读方式将已有的 Secret 挂载到配置的证书路径，默认路径为 `/tmp/k8s-webhook-server/serving-certs`。Helm 为变更、验证和 CRD 转换 Webhook 中指向本命名空间 Service 的每个客户端设置 `clientConfig.caBundle`。URL 和跨命名空间 Service 客户端保留原有的 CA 证书链。关闭 cert-manager 也会停用 chart 管理的指标证书。
+
+关闭 cert-manager 后，如果两个外部配置项都省略或设为 `""`，chart 会停用 Webhook。当 `webhook.enabled=true` 时，只提供一项或使用 `false`、`0` 等非字符串值都会导致渲染失败。设置 `webhook.enabled=false` 可以忽略外部配置并停用 Webhook。此时 chart 会移除准入配置、Webhook Service 和 CRD 转换配置，并将管理器的 Webhook 端口设为 `-1`。需要版本转换的 API 应保持 Webhook 开启。
 
 ### Kustomize 支持范围
 

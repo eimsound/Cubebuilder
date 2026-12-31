@@ -201,6 +201,39 @@ internal sealed class HelpersTplTemplate : TemplateBase
     }
 }
 
+// Regenerate with the resource templates even when the user keeps an older _helpers.tpl.
+internal static class WebhookTlsTemplate
+{
+    public static string Render(string chartName) => $$$"""
+        {{/* An empty result is false in Helm conditionals. */}}
+        {{- define "{{{chartName}}}.webhookEnabled" -}}
+        {{- if .Values.webhook.enabled -}}
+          {{- if .Values.certManager.enabled -}}
+            true
+          {{- else -}}
+            {{- /* get returns "" for keys absent from older values files. */ -}}
+            {{- $secret := get .Values.webhook "secretName" -}}
+            {{- $ca := get .Values.webhook "caBundle" -}}
+            {{- /* json.Number also has string kind. Require actual strings. */ -}}
+            {{- if not (and (typeIs "string" $secret) (typeIs "string" $ca)) -}}
+              {{- fail "webhook.secretName and webhook.caBundle must be strings" -}}
+            {{- else if ne (empty $secret) (empty $ca) -}}
+              {{- fail "External webhook TLS requires both webhook.secretName and webhook.caBundle as non-empty strings" -}}
+            {{- else if eq $secret "" -}}
+              {{- /* Both strings are empty. Leave webhooks disabled. */ -}}
+            {{- else if or (gt (len $secret) 253) (not (regexMatch "^[a-z0-9]([-a-z0-9]*[a-z0-9])?([.][a-z0-9]([-a-z0-9]*[a-z0-9])?)*$" $secret)) -}}
+              {{- fail "webhook.secretName must be a valid Secret name" -}}
+            {{- else if ne ($ca | b64dec | b64enc) $ca -}}
+              {{- fail "webhook.caBundle must contain the PEM CA bundle encoded as single-line base64" -}}
+            {{- else -}}
+              true
+            {{- end -}}
+          {{- end -}}
+        {{- end -}}
+        {{- end -}}
+        """;
+}
+
 internal sealed class ValuesYamlTemplate : TemplateBase
 {
     public string OutputDir { get; set; } = HelmV2AlphaPlugin.DefaultOutputDir;
@@ -335,6 +368,10 @@ internal sealed class ValuesYamlTemplate : TemplateBase
         sb.AppendLine("webhook:");
         sb.Append("  enabled: ").AppendLine(feat.HasWebhook ? "true" : "false");
         sb.Append("  port: ").AppendLine(feat.WebhookPort.ToString(CultureInfo.InvariantCulture));
+        sb.AppendLine("  # With certManager.enabled=false, set both values to use external TLS.");
+        sb.AppendLine("  # Leave both empty to disable webhooks.");
+        sb.AppendLine("  secretName: \"\" # Existing TLS Secret in the release namespace");
+        sb.AppendLine("  caBundle: \"\" # Base64-encoded PEM CA bundle for the API server");
         sb.AppendLine();
         sb.AppendLine("certManager:");
         sb.Append("  enabled: ").AppendLine((feat.HasCertManager || feat.HasWebhook) ? "true" : "false");
