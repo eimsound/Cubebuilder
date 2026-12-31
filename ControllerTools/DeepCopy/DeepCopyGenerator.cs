@@ -64,7 +64,7 @@ public sealed class DeepCopyGenerator
 
             var contexts = new JsonContextEmitter(unit.DeclaredTypes, json);
             var runtime = new RuntimeTypeDiscovery(types, json);
-            runtime.Collect(unit, _options.Mode);
+            runtime.Collect(_options.Mode);
 
             var byDirectory = types.Eligible
                 .Union<INamedTypeSymbol>(types.Roots, SymbolEqualityComparer.Default)

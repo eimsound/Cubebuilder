@@ -466,7 +466,7 @@ internal sealed class JsonMetadata(Compilation compilation, DeepCopyTypes types)
                IsExtensionElement(elem);
     }
 
-    private bool IsExtensionElement(ITypeSymbol element)
+    internal bool IsExtensionElement(ITypeSymbol element)
     {
         var unwrapped = TypeShapes.UnwrapNullable(element);
         if (unwrapped.SpecialType == SpecialType.System_Object)

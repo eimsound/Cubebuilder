@@ -1,4 +1,3 @@
-using ControllerTools.Loader;
 using ControllerTools.Markers;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -10,6 +9,7 @@ internal sealed class RuntimeTypeDiscovery(DeepCopyTypes types, JsonMetadata jso
 {
     private readonly HashSet<ITypeSymbol> _runtimeValues = new(SymbolEqualityComparer.Default);
     private readonly HashSet<ITypeSymbol> _models = new(SymbolEqualityComparer.Default);
+    private readonly HashSet<ISymbol> _collectionSources = new(SymbolEqualityComparer.Default);
     private readonly Queue<ITypeSymbol> _pending = new();
     private bool _hasExtensionValues;
 
@@ -18,7 +18,7 @@ internal sealed class RuntimeTypeDiscovery(DeepCopyTypes types, JsonMetadata jso
     public HashSet<ITypeSymbol> HelperTypes { get; } = new(SymbolEqualityComparer.Default);
     public HashSet<ITypeSymbol> JsonFallbackTypes { get; } = new(SymbolEqualityComparer.Default);
 
-    public void Collect(LoadedCompilation unit, GenerationMode mode)
+    public void Collect(GenerationMode mode)
     {
         if (mode == GenerationMode.Full)
         {
@@ -28,13 +28,14 @@ internal sealed class RuntimeTypeDiscovery(DeepCopyTypes types, JsonMetadata jso
             var wire = new RuntimeTypeDiscovery(types, json);
             wire.CollectGraph(metadataOnly: true);
             JsonFallbackTypes.UnionWith(wire.JsonFallbackTypes);
+            _collectionSources.UnionWith(wire._collectionSources);
         }
         else
         {
             CollectGraph(metadataOnly: true);
         }
 
-        CollectClosedCollectionTypesFromSyntax(unit, mode);
+        CollectClosedCollectionTypesFromSyntax(mode);
     }
 
     private void CollectGraph(bool metadataOnly)
@@ -166,8 +167,11 @@ internal sealed class RuntimeTypeDiscovery(DeepCopyTypes types, JsonMetadata jso
             Enqueue(part);
         }
 
-        if (metadataOnly && TypeShapes.HasJsonConverter(type) && ContainsObject(type))
-            _hasExtensionValues = true;
+        if (metadataOnly && TypeShapes.HasJsonConverter(type))
+        {
+            IncludeConverter(type);
+            _hasExtensionValues |= ContainsObject(type);
+        }
 
         if (type is not INamedTypeSymbol named || JsonMetadata.IsFramework(named) ||
             named.TypeKind is not (TypeKind.Class or TypeKind.Struct or TypeKind.Interface))
@@ -221,9 +225,16 @@ internal sealed class RuntimeTypeDiscovery(DeepCopyTypes types, JsonMetadata jso
             {
                 if (SerializableMembers.IsAlwaysIgnored(member.Symbol)) continue;
                 if (SerializableMembers.HasJsonExtensionData(member.Symbol))
+                {
                     _hasExtensionValues = true;
+                    _collectionSources.Add(member.Symbol.OriginalDefinition);
+                }
                 else if (TypeShapes.HasJsonConverter(member.Symbol))
+                {
+                    IncludeConverter(member.Symbol);
+                    _collectionSources.Add(member.Symbol.OriginalDefinition);
                     _hasExtensionValues |= ContainsObject(member.Type);
+                }
                 else
                     Enqueue(member.Type);
             }
@@ -304,17 +315,29 @@ internal sealed class RuntimeTypeDiscovery(DeepCopyTypes types, JsonMetadata jso
         }
     }
 
-    /// <summary>
-    /// Registers closed framework collection, dictionary, tuple, and array types referenced in the compilation
-    /// (for example inside custom <c>JsonConverter</c> implementations) so runtime helpers preserve concrete types under Native AOT.
-    /// </summary>
-    private void CollectClosedCollectionTypesFromSyntax(LoadedCompilation unit, GenerationMode mode)
+    private void IncludeConverter(ISymbol site)
+    {
+        foreach (var attribute in site.GetAttributes())
+        {
+            if (attribute.AttributeClass?.ToDisplayString() == "System.Text.Json.Serialization.JsonConverterAttribute" &&
+                attribute.ConstructorArguments is [{ Value: INamedTypeSymbol converter }, ..])
+            {
+                _collectionSources.Add(converter.OriginalDefinition);
+            }
+        }
+    }
+
+    // Extension values and converter payloads can hide closed collections from the declared
+    // wire graph. Only inspect their declarations. The compilation also contains unrelated
+    // project sources loaded solely to resolve references outside paths=.
+    private void CollectClosedCollectionTypesFromSyntax(GenerationMode mode)
     {
         var seen = new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default);
-        foreach (var tree in unit.Compilation.SyntaxTrees)
+        foreach (var reference in _collectionSources.SelectMany(s => s.DeclaringSyntaxReferences))
         {
-            var model = unit.Compilation.GetSemanticModel(tree);
-            foreach (var node in tree.GetRoot().DescendantNodes())
+            if (!types.Compilation.ContainsSyntaxTree(reference.SyntaxTree)) continue;
+            var model = types.Compilation.GetSemanticModel(reference.SyntaxTree);
+            foreach (var node in reference.GetSyntax().DescendantNodes())
             {
                 if (node is not (TypeSyntax or BaseObjectCreationExpressionSyntax or ArrayCreationExpressionSyntax
                         or ImplicitArrayCreationExpressionSyntax or CollectionExpressionSyntax))
@@ -358,9 +381,19 @@ internal sealed class RuntimeTypeDiscovery(DeepCopyTypes types, JsonMetadata jso
                 return true;
             }
 
-            if (named.IsTupleType || JsonMetadata.IsFramework(named))
+            if (named.IsTupleType)
             {
                 return TypeShapes.TypeArgumentParts(named).All(UsesKnownOrExtensionLeaves);
+            }
+
+            if (JsonMetadata.IsFramework(named))
+            {
+                // Being in System.* says nothing about a leaf's JSON contract (for
+                // example, Measurement<T>.Tags is a span). Only infer generic
+                // containers from their arguments, never arbitrary framework types.
+                return json.IsExtensionElement(named) || _models.Contains(named) ||
+                       (named.IsGenericType && TypeShapes.TryGetSequenceElementType(named, out _) &&
+                        TypeShapes.TypeArgumentParts(named).All(UsesKnownOrExtensionLeaves));
             }
 
             return (named.TypeKind == TypeKind.Enum ||
