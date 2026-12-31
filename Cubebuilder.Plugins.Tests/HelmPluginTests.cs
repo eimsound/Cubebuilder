@@ -568,7 +568,9 @@ public sealed class HelmPluginTests
             var external = renderer.Run(helm, "", ["template", "demo", "dist/chart", "--set",
                 "certManager.enabled=false,webhook.secretName=provided-tls,webhook.caBundle=Y2E="], dir);
             Assert.True(external.Succeeded, external.StandardError);
-            var deployment = UnstructuredObject.FromYamlDocuments(external.StandardOutput).Single(d => d.Kind == "Deployment");
+            var externalDocuments = UnstructuredObject.FromYamlDocuments(external.StandardOutput);
+            Assert.DoesNotContain(externalDocuments, d => d.Kind is "Issuer" or "Certificate" or "Secret");
+            var deployment = externalDocuments.Single(d => d.Kind == "Deployment");
             var managerContainer = ManifestAnalyzer.FindManagerContainer(deployment)!;
             Assert.Contains("--webhook-cert-path=" + certPath, external.StandardOutput);
             var mount = Assert.Single(managerContainer["volumeMounts"]!.AsArray())!;
@@ -578,7 +580,6 @@ public sealed class HelmPluginTests
             var volume = Assert.Single(deployment.GetNestedArray("spec", "template", "spec", "volumes")!);
             Assert.Equal(volumeName, volume!["name"]!.ToString());
             Assert.Equal("provided-tls", volume!["secret"]!["secretName"]!.ToString());
-            Assert.DoesNotContain("webhook-server-cert", external.StandardOutput);
 
             foreach (var flags in new[] { "webhook.port=9444,metrics.port=8444", "webhook.enabled=false", "certManager.enabled=false", "metrics.enabled=false" })
             {
@@ -594,7 +595,7 @@ public sealed class HelmPluginTests
                     Assert.Contains("--webhook-port=-1", rendered);
                     Assert.DoesNotContain(volumeName, rendered);
                     Assert.DoesNotContain(certPath, rendered);
-                    Assert.DoesNotContain("webhook-server-cert", rendered);
+                    Assert.DoesNotContain(documents, d => d.Kind is "Issuer" or "Certificate" or "Secret");
                     Assert.DoesNotContain("conversion:", rendered);
                     Assert.DoesNotContain("kind: ValidatingWebhookConfiguration", rendered);
                 }
