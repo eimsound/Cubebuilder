@@ -121,6 +121,7 @@ public sealed class DeployImagePluginTests
         Assert.True(fs.FileExists("Tests/Controllers/MemcachedReconcilerTests.cs"));
 
         var api = fs.ReadAllText("Api/V1alpha1/Memcached.cs");
+        Assert.Contains("*/\n\nusing ", api);
         Assert.Contains("public sealed partial class MemcachedSpec", api);
         Assert.Contains("public sealed partial class MemcachedStatus", api);
         Assert.Contains("[KubebuilderValidation(Minimum = 1, Maximum = 5)]", api);
@@ -130,6 +131,7 @@ public sealed class DeployImagePluginTests
         Assert.Contains("[KubebuilderSubresourceStatus]", api);
 
         var controller = fs.ReadAllText("Controllers/MemcachedReconciler.cs");
+        Assert.Contains("*/\n\nusing ", controller);
         Assert.Contains("Resources = [\"deployments\"]", controller);
         Assert.Contains("Groups = [\"apps\"]", controller);
         Assert.Contains("Groups = [\"\"], Resources = [\"events\"]", controller);
@@ -153,6 +155,7 @@ public sealed class DeployImagePluginTests
             "DeletionTimestamp check should happen before initializing status conditions.");
 
         var test = fs.ReadAllText("Tests/Controllers/MemcachedReconcilerTests.cs");
+        Assert.Contains("*/\n\nusing ", test);
         Assert.Contains("FakeClientBuilder", test);
         Assert.Contains("OwnerReferenceHelper.IsControlledBy", test);
         Assert.Contains("FinalizerHelper.ContainsFinalizer", test);

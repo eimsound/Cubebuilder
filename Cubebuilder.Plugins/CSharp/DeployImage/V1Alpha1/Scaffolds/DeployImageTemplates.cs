@@ -63,7 +63,7 @@ public sealed class DeployImageApiTemplate : TemplateBase
         TemplateBody = """
                        <%- if !is_empty Boilerplate -%><% Boilerplate %>
 
-                       <%- end -%>
+                       <% end -%>
                        using System.Text.Json.Serialization;
                        using k8s.Models;
                        using KubeMachinery.Annotations;
@@ -318,7 +318,7 @@ public sealed class DeployImageControllerTemplate : TemplateBase
         TemplateBody = """
                        <%- if !is_empty Boilerplate -%><% Boilerplate %>
 
-                       <%- end -%>
+                       <% end -%>
                        using System.Text;
                        using ControllerRuntime;
                        using ControllerRuntime.Client;
@@ -1012,7 +1012,7 @@ public sealed class DeployImageControllerTestTemplate : TemplateBase
         TemplateBody = """
                        <%- if !is_empty Boilerplate -%><% Boilerplate %>
 
-                       <%- end -%>
+                       <% end -%>
                        using ControllerRuntime.Client;
                        using ControllerRuntime.Reconcile;
                        using ControllerRuntime.Recorder;

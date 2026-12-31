@@ -262,7 +262,7 @@ public sealed class ProgramTemplate : TemplateBase
         TemplateBody = """"
                        <%- if !is_empty Boilerplate -%><% Boilerplate %>
 
-                       <%- end -%>
+                       <% end -%>
                        using System.Globalization;
                        using ControllerRuntime;
                        <%- if Namespaced %>
@@ -676,7 +676,7 @@ public sealed class MakefileTemplate : TemplateBase
 
                        .PHONY: publish
                        publish: manifests generate ## Publish self-contained Native AOT manager binary.
-                       \t$(DOTNET) publish <% RootNamespace %>.csproj -c Release -o bin/publish
+                       \t$(DOTNET) publish <% RootNamespace %>.csproj -c Release -o bin/publish -warnaserror
 
                        .PHONY: run
                        # Use RUN_ARGS to pass arguments to the manager, e.g. RUN_ARGS="--webhook-port=-1".
@@ -984,7 +984,7 @@ public sealed class EnvTestSuiteTemplate : TemplateBase
         TemplateBody = """
                        <%- if !is_empty Boilerplate -%><% Boilerplate %>
 
-                       <%- end -%>
+                       <% end -%>
                        using ControllerRuntime.EnvTest;
                        using Xunit;
 
@@ -1060,7 +1060,7 @@ public sealed class E2eTestTemplate : TemplateBase
         TemplateBody = """
                        <%- if !is_empty Boilerplate -%><% Boilerplate %>
 
-                       <%- end -%>
+                       <% end -%>
                        using System.Diagnostics;
                        using Xunit;
 

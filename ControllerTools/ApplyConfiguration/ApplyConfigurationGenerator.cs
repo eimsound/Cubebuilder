@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 using ControllerTools.DeepCopy;
 using ControllerTools.Loader;
@@ -29,6 +30,7 @@ public sealed class ApplyConfigurationGeneratorOptions
 
     public string ToolVersion { get; set; } = "v0.1.0";
 
+    /// <summary>Optional boilerplate. Each literal <c>YEAR</c> expands to the current UTC year.</summary>
     public string? HeaderText { get; set; }
 }
 
@@ -86,7 +88,9 @@ public sealed partial class ApplyConfigurationGenerator
         }
 
         // Read header lazily only after discovering at least one applyconfiguration target (mirrors upstream gen.go).
-        var headerText = readHeader?.Invoke() ?? _options.HeaderText;
+        // gengo.GoBoilerplate replaces every literal YEAR with the current UTC year.
+        var headerText = (readHeader?.Invoke() ?? _options.HeaderText)?.Replace(
+            "YEAR", DateTime.UtcNow.Year.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
 
         var results = new List<GeneratedApplyConfigurationFile>();
         var usedContextPrefixes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);

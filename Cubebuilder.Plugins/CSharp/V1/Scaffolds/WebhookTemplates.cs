@@ -102,7 +102,7 @@ public sealed class WebhookTemplate : TemplateBase
                        <%- if !Extension %>
                        <%- if !is_empty Boilerplate -%><% Boilerplate %>
 
-                       <%- end -%>
+                       <% end -%>
                        using ControllerRuntime;
                        using ControllerRuntime.Manager;
                        using ControllerRuntime.Webhook;
@@ -297,7 +297,7 @@ public sealed class WebhookTestTemplate : TemplateBase
                        <%- if !Extension %>
                        <%- if !is_empty Boilerplate -%><% Boilerplate %>
 
-                       <%- end -%>
+                       <% end -%>
                        using k8s.Models;
                        using <% WebhookNamespace %>;
                        using Xunit;
@@ -434,7 +434,7 @@ public sealed class ConversionHubTemplate : TemplateBase
         TemplateBody = """
                        <%- if !is_empty Boilerplate -%><% Boilerplate %>
 
-                       <%- end -%>
+                       <% end -%>
                        using ControllerRuntime.Conversion;
                        using KubeMachinery.Annotations;
 
@@ -509,7 +509,7 @@ public sealed class ConversionSpokeTemplate : TemplateBase
         TemplateBody = """
                        <%- if !is_empty Boilerplate -%><% Boilerplate %>
 
-                       <%- end -%>
+                       <% end -%>
                        using ControllerRuntime.Conversion;
                        using KubeMachinery.Meta;
 
@@ -624,7 +624,7 @@ public sealed class ConversionTestTemplate : TemplateBase
         TemplateBody = """
             <%- if !is_empty Boilerplate -%><% Boilerplate %>
 
-            <%- end -%>
+            <% end -%>
             using System.Text;
             using System.Text.Json.Nodes;
             using Xunit;
