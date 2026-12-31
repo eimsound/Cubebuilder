@@ -13,6 +13,8 @@ By default, `init` runs `dotnet restore`. With `--fetch-deps=false`, configure y
 
 The default `--license apache2` writes an Apache-2.0 header to `hack/boilerplate.cs.txt`. Use `--owner` for the copyright holder or `--license none` to omit the header. A custom `--license-file` takes precedence over `--license`. Supply a C# block comment enclosed in `/*` and `*/`.
 
+Keep `YEAR` in the header template. The C# scaffold replaces standalone `YEAR` with the local year. For APIs created with `--ssa`, `make manifests` regenerates ApplyConfiguration files using the current UTC year for every occurrence of `YEAR`, even inside a word.
+
 ## Choose scope and API groups
 
 The manager watches all namespaces by default. To restrict it to one namespace, use `init --namespaced` or `edit --namespaced`. If you run the manager outside its generated Deployment, set `WATCH_NAMESPACE` to the namespace you want to watch.
@@ -35,7 +37,7 @@ cubebuilder edit --multigroup
 | `create webhook` | `make generate` | `--make=false` |
 | [Deploy Image](plugins.md) | `make generate` then `make manifests` | `--make=false` and `--manifests=false` control separate targets |
 
-After editing a type, run `make generate` to refresh DeepCopy methods and JSON metadata before testing. Run `make manifests` to refresh CRDs, RBAC and webhook configurations before packaging or deploying. `make publish` runs both targets.
+After editing a type, run `make generate` to refresh DeepCopy methods and JSON metadata before testing. Run `make manifests` to refresh CRDs, RBAC and webhook configurations before packaging or deploying. `make publish` runs both targets, then publishes the Native AOT binary with warnings treated as errors (`-warnaserror`).
 
 The Makefile uses `controller-gen` on `PATH` or installs `Cubebuilder.ControllerTools.Cli` in `bin/`. If you also use the Go tool with the same name, point `CONTROLLER_GEN` at the C# executable.
 

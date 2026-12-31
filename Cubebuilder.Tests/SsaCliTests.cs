@@ -555,12 +555,21 @@ public sealed class SsaCliTests
             "create", "api", "--group", "ship", "--version", "v1", "--kind", "Frigate", "--make=false"
         ]) == 0, errors.ToString());
 
-        // Replay into /replayed
+        // Replay with a customized template that has no trailing newline.
+        const string customHeader = "/* Copyright YEAR GOODYEAR */";
+        fs.WriteAllText("hack/boilerplate.cs.txt", customHeader);
         errors.GetStringBuilder().Clear();
         Assert.True(cli.Run(["alpha", "generate", "--input-dir", ".", "--output-dir", "/replayed"]) == 0, errors.ToString());
 
+        Assert.Equal(customHeader, fs.ReadAllText("/replayed/hack/boilerplate.cs.txt"));
+        var year = DateTime.Now.Year.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var prefix = $"/* Copyright {year} GOODYEAR */\n\nusing ";
+        Assert.StartsWith(prefix, fs.ReadAllText("/replayed/Program.cs"));
+        Assert.StartsWith(prefix, fs.ReadAllText("/replayed/Api/Crew/V1/Navigator.cs"));
+
         // Verify Makefile updated for SSA with headerFile
         var replayedMakefile = fs.ReadAllText("/replayed/Makefile");
+        Assert.Contains("$(DOTNET) publish SsaDemo.csproj -c Release -o bin/publish -warnaserror", replayedMakefile);
         Assert.Contains("rbac:roleName=manager-role crd webhook applyconfiguration:headerFile=\"hack/boilerplate.cs.txt\"", replayedMakefile);
         Assert.Contains("and ApplyConfiguration types.", replayedMakefile);
 

@@ -246,7 +246,7 @@ public sealed class CSharpV1PluginTests
         Assert.Contains("generate: ## Generate DeepCopy code and Native AOT serialization metadata", makefile);
         Assert.Contains("build:", makefile);
         Assert.Contains("publish:", makefile);
-        Assert.Contains("$(DOTNET) publish DemoOperator.csproj -c Release -o bin/publish", makefile);
+        Assert.Contains("$(DOTNET) publish DemoOperator.csproj -c Release -o bin/publish -warnaserror", makefile);
         Assert.Contains("test:", makefile);
         Assert.Contains("run:", makefile);
         Assert.Contains("docker-build: manifests generate", makefile);
@@ -299,6 +299,7 @@ public sealed class CSharpV1PluginTests
         Assert.False(fs.FileExists("hack/boilerplate.cs.txt"));
 
         var program = fs.ReadAllText("Program.cs");
+        Assert.StartsWith("using System.Globalization;", program);
         Assert.Contains("WATCH_NAMESPACE", program);
         Assert.Contains("Environment.ExitCode = 1;", program);
         Assert.Contains("CacheOptions", program);
@@ -307,6 +308,29 @@ public sealed class CSharpV1PluginTests
         var makefile = fs.ReadAllText("Makefile");
         Assert.DoesNotContain("headerFile=\"hack/boilerplate.cs.txt\"", makefile);
         Assert.Contains("$(CONTROLLER_GEN) object paths=\"./...\"", makefile);
+    }
+
+    [Fact]
+    public void ScaffoldedSources_SeparateBoilerplateFromFirstUsing()
+    {
+        var (fs, config) = InitProject();
+        CreateApi(fs, config, "cache", "v1", "Widget");
+        CreateWebhook(fs, config, "cache", "v1", "Widget", defaulting: true);
+
+        var template = fs.ReadAllText(CSharpPluginConstants.BoilerplatePath);
+        Assert.EndsWith("*/\n", template);
+        var year = DateTime.Now.Year.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var prefix = template.Replace("YEAR", year, StringComparison.Ordinal) + "\nusing ";
+        foreach (var path in new[]
+        {
+            "Program.cs", "Tests/EnvTestSuiteTests.cs", "Tests/E2eTests.cs",
+            "Api/V1/GroupVersionInfo.cs", "Api/V1/Widget.cs",
+            "Controllers/WidgetReconciler.cs", "Tests/Controllers/WidgetReconcilerTests.cs",
+            "Webhooks/V1/WidgetWebhook.cs", "Tests/Webhooks/V1/WidgetWebhookTests.cs"
+        })
+        {
+            Assert.StartsWith(prefix, fs.ReadAllText(path));
+        }
     }
 
     [Fact]
@@ -1062,8 +1086,9 @@ public sealed class CSharpV1PluginTests
         init2.PostScaffold();
 
         Assert.True(fs.FileExists("hack/boilerplate.cs.txt"));
-        Assert.Contains("Custom License Header", fs.ReadAllText("hack/boilerplate.cs.txt"));
-        Assert.Contains("Custom License Header", fs.ReadAllText("Program.cs"));
+        Assert.Equal(fs.ReadAllText("my-header.txt"), fs.ReadAllText("hack/boilerplate.cs.txt"));
+        var year = DateTime.Now.Year.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        Assert.StartsWith($"/*\nCustom License Header {year}.\n*/\n\nusing ", fs.ReadAllText("Program.cs"));
 
         // Invalid license file content (not /* ... */) rejected
         fs.WriteAllText("bad-header.txt", "// line comment not block comment\n");
@@ -1180,7 +1205,7 @@ public sealed class CSharpV1PluginTests
         Assert.Contains("dotnet format", makefile);
         Assert.Contains("lint:", makefile);
         Assert.Contains("--verify-no-changes", makefile);
-        Assert.Contains("-warnaserror", makefile);
+        Assert.Contains("$(DOTNET) build HardenedOp.slnx -warnaserror", makefile);
         Assert.Contains("$(RUN_ARGS)", makefile);
         Assert.Contains("docker-buildx:", makefile);
         Assert.Contains("test-e2e:", makefile);
@@ -1523,6 +1548,7 @@ public sealed class CSharpV1PluginTests
             var calls = await Run(true);
             Assert.Contains("build MyOperator.slnx", calls);
             Assert.Contains("tool install Cubebuilder.ControllerTools.Cli", calls);
+            Assert.Contains("publish MyOperator.csproj -c Release -o bin/publish -warnaserror", await Run(true, "publish"));
             Assert.DoesNotContain("tool install", await Run(true, "test"));
             Assert.DoesNotContain("delete cluster", await Run(false, "test-e2e", "EXISTING=demo", "RESULT=1"));
             foreach (var result in new[] { 0, 1 })

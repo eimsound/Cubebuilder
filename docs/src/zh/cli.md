@@ -13,6 +13,8 @@ cubebuilder init --domain example.io --project-name cache-operator \
 
 默认的 `--license apache2` 会把 Apache-2.0 文件头写入 `hack/boilerplate.cs.txt`。用 `--owner` 指定版权人，或用 `--license none` 省略文件头。要自定义文件头，请用 `--license-file` 指定一个文件，内容为以 `/*` 开头、`*/` 结尾的 C# 块注释。这个选项优先于 `--license`。
 
+在文件头模板中保留 `YEAR`。C# 脚手架会把独立的 `YEAR` 替换为本地年份。对于用 `--ssa` 创建的 API，`make manifests` 会重新生成 ApplyConfiguration 文件，把每处 `YEAR` 都替换为当前 UTC 年份，包括单词中的 `YEAR`。
+
 ## 选择监听范围和 API 组
 
 管理器默认监听所有命名空间。要限制到单个命名空间，可以在新项目中运行 `init --namespaced`，也可以在已有项目中运行 `edit --namespaced`。如果在生成的 Deployment 之外运行管理器，请用 `WATCH_NAMESPACE` 指定要监听的命名空间。
@@ -35,7 +37,7 @@ cubebuilder edit --multigroup
 | `create webhook` | `make generate` | `--make=false` |
 | [Deploy Image 插件](plugins.md) | 先运行 `make generate`，再运行 `make manifests` | `--make=false` 和 `--manifests=false` 分别控制两个目标 |
 
-修改类型后，先运行 `make generate` 更新 DeepCopy 方法和 JSON 元数据，再运行测试。打包或部署前，用 `make manifests` 更新 CRD、RBAC 和 Webhook 配置。`make publish` 会执行这两个目标。
+修改类型后，先运行 `make generate` 更新 DeepCopy 方法和 JSON 元数据，再运行测试。打包或部署前，用 `make manifests` 更新 CRD、RBAC 和 Webhook 配置。`make publish` 会先执行这两个目标，再发布 Native AOT 二进制文件。发布时，`-warnaserror` 会把警告视为错误。
 
 Makefile 优先使用 `PATH` 里的 `controller-gen`，找不到时会把 `Cubebuilder.ControllerTools.Cli` 安装到 `bin/`。如果你也安装了同名的 Go 工具，请把 `CONTROLLER_GEN` 设为 C# 生成器的可执行文件路径。
 

@@ -51,7 +51,7 @@ public sealed class GroupVersionInfoTemplate : TemplateBase
         TemplateBody = """
                        <%- if !is_empty Boilerplate -%><% Boilerplate %>
 
-                       <%- end -%>
+                       <% end -%>
                        using KubeMachinery.Schema;
 
                        <% if SsaEnabled -%>
@@ -193,7 +193,7 @@ public sealed class ApiTypesTemplate : TemplateBase
         TemplateBody = """
                        <%- if !is_empty Boilerplate -%><% Boilerplate %>
 
-                       <%- end -%>
+                       <% end -%>
                        using System.Text.Json.Serialization;
                        using k8s.Models;
                        using KubeMachinery.Annotations;
@@ -330,7 +330,7 @@ public sealed class ControllerTemplate : TemplateBase
         TemplateBody = """
                        <%- if !is_empty Boilerplate -%><% Boilerplate %>
 
-                       <%- end -%>
+                       <% end -%>
                        using ControllerRuntime;
                        using ControllerRuntime.Client;
                        using ControllerRuntime.Manager;
@@ -477,7 +477,7 @@ public sealed class ControllerTestTemplate : TemplateBase
         TemplateBody = """
                        <%- if !is_empty Boilerplate -%><% Boilerplate %>
 
-                       <%- end -%>
+                       <% end -%>
                        using ControllerRuntime.Client;
                        using ControllerRuntime.Reconcile;
                        using k8s.Models;
