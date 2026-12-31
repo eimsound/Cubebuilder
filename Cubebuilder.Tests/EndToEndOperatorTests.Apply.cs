@@ -365,7 +365,9 @@ public sealed partial class EndToEndOperatorTests
               {"manager":"primary","operation":"Apply","apiVersion":"cache.example.io/v1","fieldsType":"FieldsV1",
                "fieldsV1":{"f:spec":{"f:foo":{}}}},
               {"manager":"reporter","operation":"Apply","apiVersion":"cache.example.io/v1","subresource":"status",
-               "fieldsType":"FieldsV1","fieldsV1":{"f:status":{"f:conditions":{}}}}]},
+               "fieldsType":"FieldsV1","fieldsV1":{"f:status":{"f:conditions":{
+                "k:{\"type\":\"Ready\"}":{".":{},"f:type":{},"f:status":{},"f:reason":{},
+                 "f:message":{},"f:lastTransitionTime":{}}}}}}]},
              "spec":{"foo":"active"},"status":{"conditions":[{"type":"Ready","status":"True","reason":"Reconciled",
              "message":"ok","lastTransitionTime":"1970-01-01T00:00:00Z"}]}}
             """, "application/json"));
