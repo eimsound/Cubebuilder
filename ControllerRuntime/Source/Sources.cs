@@ -7,6 +7,7 @@ using ControllerRuntime.Reconcile;
 using ControllerRuntime.WorkQueue;
 using k8s;
 using k8s.Models;
+using KubeMachinery.Schema;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -43,7 +44,7 @@ internal interface ISyncingSource : ISource
 public sealed class KindSource<T> : ISyncingSource
     where T : class, IKubernetesObject<V1ObjectMeta>
 {
-    private readonly ICache _cache;
+    private readonly Func<CancellationToken, Task<IInformer<T>>> _getInformer;
     private readonly IEventHandler<T> _handler;
     private readonly IPredicate<T>[] _predicates;
 
@@ -54,15 +55,31 @@ public sealed class KindSource<T> : ISyncingSource
     {
         ArgumentNullException.ThrowIfNull(cache);
         ArgumentNullException.ThrowIfNull(handler);
-        _cache = cache;
+        _getInformer = cache.GetInformerAsync<T>;
         _handler = handler;
         _predicates = predicates ?? [];
+    }
+
+    /// <summary>Watches a specific GVK using <see cref="UnstructuredObject"/>.</summary>
+    public KindSource(
+        ICache cache,
+        GroupVersionKind gvk,
+        IEventHandler<T> handler,
+        params IPredicate<T>[] predicates)
+        : this(cache, handler, predicates)
+    {
+        if (typeof(T) != typeof(UnstructuredObject))
+            throw new ArgumentException("An explicit GroupVersionKind requires UnstructuredObject.", nameof(gvk));
+        if (string.IsNullOrWhiteSpace(gvk.Version) || string.IsNullOrWhiteSpace(gvk.Kind))
+            throw new ArgumentException("An unstructured watch requires a version and kind.", nameof(gvk));
+
+        _getInformer = async token => (IInformer<T>)await cache.GetInformerAsync(gvk, token).ConfigureAwait(false);
     }
 
     public void Prepare()
     {
         // Trigger informer creation synchronously before Cache.StartAsync so WaitForCacheSyncAsync waits for it.
-        _ = _cache.GetInformerAsync<T>(CancellationToken.None);
+        _ = _getInformer(CancellationToken.None);
     }
 
     public Task StartAsync(IRateLimitingQueue<ReconcileRequest> queue, CancellationToken cancellationToken) =>
@@ -74,7 +91,7 @@ public sealed class KindSource<T> : ISyncingSource
         CancellationToken syncToken)
     {
         ArgumentNullException.ThrowIfNull(queue);
-        var informer = await _cache.GetInformerAsync<T>(syncToken).ConfigureAwait(false);
+        var informer = await _getInformer(syncToken).ConfigureAwait(false);
         if (!informer.HasSynced)
         {
             var synced = await informer.WaitForSyncAsync(syncToken).ConfigureAwait(false);

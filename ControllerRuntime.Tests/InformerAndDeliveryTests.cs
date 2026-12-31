@@ -160,6 +160,20 @@ public sealed partial class ProductionHardeningTests
         }
     }
 
+    [Fact]
+    public async Task InformerCache_UnstructuredInformersAreSharedOnlyWithinTheSameGvk()
+    {
+        using var http = new HttpClient(new MockApiServerHandler((_, _, _) => throw new InvalidOperationException()));
+        var scheme = TestSchemeFactory.Create();
+        using var cache = new InformerCache(http, new Uri("https://kube.mock"), scheme);
+        var current = scheme.GetGvk<WidgetV1>();
+        var alpha = scheme.GetGvk<WidgetV1Alpha1>();
+        var informer = await cache.GetInformerAsync(current);
+        Assert.Same(informer, await cache.GetInformerAsync(current));
+        Assert.NotSame(informer, await cache.GetInformerAsync(alpha));
+        Assert.NotSame(informer, await cache.GetInformerAsync<WidgetV1>());
+    }
+
     [Theory]
     [InlineData("ConfigMap")]
     [InlineData("ConfigMapAlias")]
@@ -217,6 +231,8 @@ public sealed partial class ProductionHardeningTests
             Assert.Equal(new GroupVersionKind("", "v1", "ConfigMap"), found.GroupVersionKind);
             Assert.Null(found.Content["metadata"]!["managedFields"]);
             Assert.Same(found.Content, listed.Content);
+            var informer = await cache.GetInformerAsync(gvk, timeout.Token);
+            Assert.Same(listed, Assert.Single(informer.List()));
             await watching.Task.WaitAsync(timeout.Token);
             var calls = handler.Calls.Skip(1).ToArray();
             Assert.Equal(2, calls.Length);

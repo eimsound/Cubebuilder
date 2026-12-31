@@ -188,10 +188,17 @@ public sealed class InformerCache : ICache, IDisposable
         }
     }
 
-    public async Task<IInformer<T>> GetInformerAsync<T>(CancellationToken cancellationToken = default)
+    public Task<IInformer<T>> GetInformerAsync<T>(CancellationToken cancellationToken = default)
+        where T : class, IKubernetesObject<V1ObjectMeta> =>
+        GetInformerCoreAsync<T>(null, cancellationToken);
+
+    public Task<IInformer<UnstructuredObject>> GetInformerAsync(GroupVersionKind gvk, CancellationToken cancellationToken = default) =>
+        GetInformerCoreAsync<UnstructuredObject>(gvk, cancellationToken);
+
+    private async Task<IInformer<T>> GetInformerCoreAsync<T>(GroupVersionKind? gvk, CancellationToken cancellationToken)
         where T : class, IKubernetesObject<V1ObjectMeta>
     {
-        var informer = GetOrCreateInformer<T>();
+        var informer = GetOrCreateInformer<T>(gvk);
         if (_started && !informer.HasSynced)
         {
             await WaitForInformerAsync(informer, cancellationToken).ConfigureAwait(false);

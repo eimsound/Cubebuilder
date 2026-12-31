@@ -82,6 +82,10 @@ public interface ICache : IReader, IFieldIndexer
     Task<IInformer<T>> GetInformerAsync<T>(CancellationToken cancellationToken = default)
         where T : class, IKubernetesObject<V1ObjectMeta>;
 
+    /// <summary>Gets the unstructured informer for one group, version and kind.</summary>
+    Task<IInformer<UnstructuredObject>> GetInformerAsync(GroupVersionKind gvk, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException($"'{GetType().Name}' does not support unstructured informers by GVK.");
+
     Task StartAsync(CancellationToken cancellationToken);
 
     Task<bool> WaitForCacheSyncAsync(CancellationToken cancellationToken = default);

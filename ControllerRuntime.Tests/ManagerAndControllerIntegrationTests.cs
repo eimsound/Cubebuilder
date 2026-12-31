@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using ControllerRuntime.Client;
 using ControllerRuntime.Controller;
+using ControllerRuntime.Handler;
 using ControllerRuntime.Manager;
 using ControllerRuntime.Metrics;
 using ControllerRuntime.Predicate;
@@ -208,6 +209,100 @@ public sealed class ManagerAndControllerIntegrationTests
 
         await cts.CancelAsync();
         await managerTask;
+    }
+
+    [Fact]
+    public async Task Controller_UnstructuredWatchesPrepareAndDispatchByGvkAlongsideTypedWatches()
+    {
+        var scheme = TestSchemeFactory.Create();
+        var client = InMemoryFakeClient.Builder().WithScheme(scheme).Build();
+        var order = new ConcurrentQueue<string>();
+        using var cache = new OrderTrackingCache(client.CreateCache(), order);
+        await using var manager = Ctrl.NewManager(options: new ManagerOptions
+        {
+            Scheme = scheme, Client = client, Cache = cache
+        });
+        var maps = scheme.GetGvk<V1ConfigMap>();
+        var pods = scheme.GetGvk<V1Pod>();
+        var requests = System.Threading.Channels.Channel.CreateUnbounded<ReconcileRequest>();
+        var observed = new ConcurrentQueue<GroupVersionKind>();
+        var predicate = new PredicateFuncs<UnstructuredObject>
+        {
+            CreateFunc = e =>
+            {
+                observed.Enqueue(e.Object.GroupVersionKind);
+                return e.Object.Metadata.Name == "shared";
+            }
+        };
+
+        Ctrl.NewControllerManagedBy(manager)
+            .For<WidgetV1>()
+            .Owns<UnstructuredObject>(maps, predicate)
+            .Watches<UnstructuredObject>(pods, new EnqueueRequestForObject<UnstructuredObject>(), predicate)
+            .Watches<UnstructuredObject>(pods, obj => [new("ns", $"mapped-{obj.Kind}")], predicate)
+            .Watches<V1ConfigMap>(obj => [new("ns", $"typed-{obj.Metadata.Name}")])
+            .Complete((request, _) =>
+            {
+                requests.Writer.TryWrite(request);
+                return Task.FromResult(ReconcileResult.Empty);
+            });
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var run = manager.StartAsync(timeout.Token);
+        try
+        {
+            await manager.Elected.WaitAsync(timeout.Token);
+            await client.CreateAsync(new V1ConfigMap
+            {
+                Metadata = new()
+                {
+                    Name = "shared", NamespaceProperty = "ns",
+                    OwnerReferences = [new()
+                    {
+                        ApiVersion = "apps.example.io/v1", Kind = "Widget", Name = "owner", Uid = "uid", Controller = true
+                    }]
+                }
+            }, cancellationToken: timeout.Token);
+            await client.CreateAsync(new V1Pod { Metadata = new() { Name = "shared", NamespaceProperty = "ns" } },
+                cancellationToken: timeout.Token);
+
+            var expected = new HashSet<ReconcileRequest>
+            {
+                new("ns", "owner"), new("ns", "shared"), new("ns", "mapped-Pod"), new("ns", "typed-shared")
+            };
+            while (expected.Count > 0)
+                Assert.True(expected.Remove(await requests.Reader.ReadAsync(timeout.Token)));
+
+            Assert.Equal(new[] { "ConfigMap", "Pod", "Pod" }, observed.Select(g => g.Kind).Order());
+            var events = order.ToArray();
+            var start = Array.IndexOf(events, "cache-start");
+            Assert.True(start >= 0);
+            foreach (var kind in new[] { maps, pods })
+            {
+                Assert.Contains(kind.ToString(), events[..start]);
+                Assert.Contains(kind.ToString(), events[(start + 1)..]);
+            }
+        }
+        finally
+        {
+            await timeout.CancelAsync();
+            await run;
+        }
+    }
+
+    [Fact]
+    public async Task Controller_RejectsIncompleteOrMistypedExplicitWatchGvk()
+    {
+        await using var manager = Ctrl.NewManager(options: new ManagerOptions { Client = new InMemoryFakeClient() });
+        foreach (var invalid in new[] { new GroupVersionKind("", "", "Pod"), new GroupVersionKind("", "v1", " ") })
+        {
+            Assert.Throws<ArgumentException>(() => Ctrl.NewControllerManagedBy(manager)
+                .Named("invalid").Watches<UnstructuredObject>(invalid, _ => [])
+                .Complete((_, _) => Task.FromResult(ReconcileResult.Empty)));
+        }
+        Assert.Throws<ArgumentException>(() => Ctrl.NewControllerManagedBy(manager)
+            .For<V1Pod>().Owns<V1Secret>(new GroupVersionKind("", "v1", "ConfigMap"))
+            .Complete((_, _) => Task.FromResult(ReconcileResult.Empty)));
     }
 
     [Fact]
@@ -560,6 +655,11 @@ public sealed class ManagerAndControllerIntegrationTests
         {
             order.Enqueue("get-informer");
             return inner.GetInformerAsync<T>(ct);
+        }
+        public Task<ControllerRuntime.Cache.IInformer<UnstructuredObject>> GetInformerAsync(GroupVersionKind gvk, CancellationToken ct = default)
+        {
+            order.Enqueue(gvk.ToString());
+            return inner.GetInformerAsync(gvk, ct);
         }
         public Task StartAsync(CancellationToken ct)
         {

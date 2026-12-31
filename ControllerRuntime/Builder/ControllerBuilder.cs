@@ -7,6 +7,7 @@ using ControllerRuntime.Reconcile;
 using ControllerRuntime.Source;
 using k8s;
 using k8s.Models;
+using KubeMachinery.Schema;
 using Microsoft.Extensions.Logging;
 
 namespace ControllerRuntime.Builder;
@@ -56,21 +57,21 @@ public sealed class ControllerBuilder
     /// Watches a secondary resource type owned (controlled) by the primary <c>For&lt;T&gt;</c> resource.
     /// </summary>
     public ControllerBuilder Owns<TChild>(params IPredicate<TChild>[] predicates)
+        where TChild : class, IKubernetesObject<V1ObjectMeta> =>
+        WatchKind(null, OwnerHandler<TChild>, predicates);
+
+    /// <summary>Watches <see cref="UnstructuredObject"/> children of the specified GVK controlled by the primary resource.</summary>
+    public ControllerBuilder Owns<TChild>(GroupVersionKind gvk, params IPredicate<TChild>[] predicates)
+        where TChild : class, IKubernetesObject<V1ObjectMeta> =>
+        WatchKind(gvk, OwnerHandler<TChild>, predicates);
+
+    private static IEventHandler<TChild> OwnerHandler<TChild>(IManager manager, Type? ownerType)
         where TChild : class, IKubernetesObject<V1ObjectMeta>
     {
-        var localPredicates = predicates ?? [];
-        _sourceFactories.Add((mgr, ownerType, globals) =>
-        {
-            if (ownerType is null)
-            {
-                throw new InvalidOperationException("Owns<TChild>() requires For<T>() to specify the owner type.");
-            }
+        if (ownerType is null)
+            throw new InvalidOperationException("Owns<TChild>() requires For<T>() to specify the owner type.");
 
-            var allPredicates = CombinePredicates(localPredicates, globals);
-            var handler = new EnqueueRequestForOwner<TChild>(mgr.Scheme, ownerType, isController: true);
-            return new KindSource<TChild>(mgr.Cache, handler, allPredicates);
-        });
-        return this;
+        return new EnqueueRequestForOwner<TChild>(manager.Scheme, ownerType, isController: true);
     }
 
     /// <summary>
@@ -80,13 +81,18 @@ public sealed class ControllerBuilder
         where TOther : class, IKubernetesObject<V1ObjectMeta>
     {
         ArgumentNullException.ThrowIfNull(handler);
-        var localPredicates = predicates ?? [];
-        _sourceFactories.Add((mgr, _, globals) =>
-        {
-            var allPredicates = CombinePredicates(localPredicates, globals);
-            return new KindSource<TOther>(mgr.Cache, handler, allPredicates);
-        });
-        return this;
+        return WatchKind(null, (_, _) => handler, predicates);
+    }
+
+    /// <summary>Watches <see cref="UnstructuredObject"/> events for the specified GVK using a custom handler.</summary>
+    public ControllerBuilder Watches<TOther>(
+        GroupVersionKind gvk,
+        IEventHandler<TOther> handler,
+        params IPredicate<TOther>[] predicates)
+        where TOther : class, IKubernetesObject<V1ObjectMeta>
+    {
+        ArgumentNullException.ThrowIfNull(handler);
+        return WatchKind(gvk, (_, _) => handler, predicates);
     }
 
     /// <summary>
@@ -97,6 +103,31 @@ public sealed class ControllerBuilder
         params IPredicate<TOther>[] predicates)
         where TOther : class, IKubernetesObject<V1ObjectMeta> =>
         Watches(new EnqueueRequestsFromMapFunc<TOther>(mapFunc), predicates);
+
+    /// <summary>Maps <see cref="UnstructuredObject"/> events for the specified GVK to reconcile requests.</summary>
+    public ControllerBuilder Watches<TOther>(
+        GroupVersionKind gvk,
+        Func<TOther, IEnumerable<ReconcileRequest>> mapFunc,
+        params IPredicate<TOther>[] predicates)
+        where TOther : class, IKubernetesObject<V1ObjectMeta> =>
+        Watches(gvk, new EnqueueRequestsFromMapFunc<TOther>(mapFunc), predicates);
+
+    private ControllerBuilder WatchKind<T>(
+        GroupVersionKind? gvk,
+        Func<IManager, Type?, IEventHandler<T>> createHandler,
+        IPredicate<T>[] predicates)
+        where T : class, IKubernetesObject<V1ObjectMeta>
+    {
+        _sourceFactories.Add((mgr, ownerType, globals) =>
+        {
+            var handler = createHandler(mgr, ownerType);
+            var allPredicates = CombinePredicates(predicates ?? [], globals);
+            return gvk is { } kind
+                ? new KindSource<T>(mgr.Cache, kind, handler, allPredicates)
+                : new KindSource<T>(mgr.Cache, handler, allPredicates);
+        });
+        return this;
+    }
 
     /// <summary>
     /// Watches a custom <see cref="ISource"/> directly (e.g. <see cref="ChannelSource{T}"/>).
