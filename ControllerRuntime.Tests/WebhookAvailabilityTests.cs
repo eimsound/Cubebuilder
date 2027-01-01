@@ -871,6 +871,11 @@ public sealed class WebhookAvailabilityTests
                 {
                     break;
                 }
+                catch (SocketException ex) when (ex.SocketErrorCode == SocketError.ConnectionReset)
+                {
+                    // Linux can reset an in-progress handshake as Kestrel closes the listener.
+                    // Probe again until a fresh connection is refused.
+                }
                 await Task.Delay(10, token);
             }
             Assert.False(runA.IsCompleted);
