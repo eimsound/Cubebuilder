@@ -3305,7 +3305,7 @@ public sealed partial class ProductionHardeningTests
         public Task<T> GetAsync<T>(NamespacedName key, CancellationToken cancellationToken = default)
             where T : class, IKubernetesObject<V1ObjectMeta> => inner.GetAsync<T>(key, cancellationToken);
 
-        public Task<IReadOnlyList<T>> ListAsync<T>(ListOptions? options = null, CancellationToken cancellationToken = default)
+        public Task<ListPage<T>> ListAsync<T>(ListOptions? options = null, CancellationToken cancellationToken = default)
             where T : class, IKubernetesObject<V1ObjectMeta> => inner.ListAsync<T>(options, cancellationToken);
 
         public Task UpdateAsync<T>(T obj, UpdateOptions? options = null, CancellationToken cancellationToken = default)
@@ -3381,7 +3381,7 @@ public sealed partial class ProductionHardeningTests
         public Task<T> GetAsync<T>(NamespacedName key, CancellationToken cancellationToken = default)
             where T : class, IKubernetesObject<V1ObjectMeta> => inner.GetAsync<T>(key, cancellationToken);
 
-        public Task<IReadOnlyList<T>> ListAsync<T>(ListOptions? options = null, CancellationToken cancellationToken = default)
+        public Task<ListPage<T>> ListAsync<T>(ListOptions? options = null, CancellationToken cancellationToken = default)
             where T : class, IKubernetesObject<V1ObjectMeta> => inner.ListAsync<T>(options, cancellationToken);
 
         public Task UpdateAsync<T>(T obj, UpdateOptions? options = null, CancellationToken cancellationToken = default)

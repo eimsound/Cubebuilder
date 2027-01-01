@@ -6,10 +6,10 @@ Use Bash, Git, GNU Make and the .NET 11 SDK. NuGet needs access to the dependenc
 
 ## Install the CLI
 
-Install the `cubebuilder` .NET global tool from NuGet.org and create an empty directory for the operator. Use `--prerelease` to install the latest available preview from NuGet.org if `0.1.0-preview.2` is not yet listed.
+Install the `cubebuilder` .NET global tool from NuGet.org and create an empty directory for the operator. Use `--prerelease` to install the latest available preview from NuGet.org if `0.1.0-preview.3` is not yet listed.
 
 ```bash
-dotnet tool install --global Cubebuilder --version 0.1.0-preview.2
+dotnet tool install --global Cubebuilder --version 0.1.0-preview.3
 cubebuilder version
 
 mkdir demo-operator && cd demo-operator

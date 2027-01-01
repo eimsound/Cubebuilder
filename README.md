@@ -22,10 +22,10 @@ Define a custom resource in C# and write a controller that reconciles it. The CL
 
 ## Getting started
 
-Pre-release packages are published on [NuGet.org](https://www.nuget.org/packages?q=Cubebuilder). Install the CLI with the .NET 11 SDK and scaffold an operator in an empty directory. Use `--prerelease` to install the latest available preview from NuGet.org if `0.1.0-preview.2` is not yet listed.
+Pre-release packages are published on [NuGet.org](https://www.nuget.org/packages?q=Cubebuilder). Install the CLI with the .NET 11 SDK and scaffold an operator in an empty directory. Use `--prerelease` to install the latest available preview from NuGet.org if `0.1.0-preview.3` is not yet listed.
 
 ```bash
-dotnet tool install --global Cubebuilder --version 0.1.0-preview.2
+dotnet tool install --global Cubebuilder --version 0.1.0-preview.3
 mkdir demo-operator && cd demo-operator
 
 cubebuilder init --domain example.io --project-name demo-operator

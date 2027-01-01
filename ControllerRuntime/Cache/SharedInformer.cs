@@ -168,9 +168,11 @@ public sealed class SharedInformer<T> : IInformer<T>
         return false;
     }
 
-    public IReadOnlyList<T> List(ListOptions? options = null)
+    public ListPage<T> List(ListOptions? options = null)
     {
         _terminalFailure?.Throw();
+        if (!string.IsNullOrEmpty(options?.Continue))
+            throw new NotSupportedException("continue list option is not supported by the cache");
         _cacheWatch?.ValidateNamespace(null, options?.Namespace);
 
         var labelSelector = options?.GetEffectiveLabelSelector();
@@ -223,15 +225,13 @@ public sealed class SharedInformer<T> : IInformer<T>
                 }
 
                 candidates.Add(CloneForRead(item));
+                if (options?.Limit is > 0 && candidates.Count >= options.Limit.Value)
+                    break;
             }
         }
 
-        if (options?.Limit is > 0 && candidates.Count > options.Limit.Value)
-        {
-            candidates = candidates.Take(options.Limit.Value).ToList();
-        }
-
-        return candidates;
+        // Match controller-runtime's CacheReader even when the result fits within the limit.
+        return new ListPage<T>(candidates, string.Empty, "continue-not-supported");
     }
 
     internal void FaultSync(Exception cause)

@@ -327,7 +327,7 @@ public sealed partial class InMemoryFakeClient : IKubeClient
         return Task.FromResult(target);
     }
 
-    public Task<IReadOnlyList<T>> ListAsync<T>(ListOptions? options = null, CancellationToken cancellationToken = default)
+    public Task<ListPage<T>> ListAsync<T>(ListOptions? options = null, CancellationToken cancellationToken = default)
         where T : class, IKubernetesObject<V1ObjectMeta>
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -335,7 +335,7 @@ public sealed partial class InMemoryFakeClient : IKubeClient
         return Task.FromResult(ListCore<T>(gvk, options));
     }
 
-    public Task<IReadOnlyList<UnstructuredObject>> ListAsync(
+    public Task<ListPage<UnstructuredObject>> ListAsync(
         GroupVersionKind gvk,
         ListOptions? options = null,
         CancellationToken cancellationToken = default)
@@ -349,7 +349,7 @@ public sealed partial class InMemoryFakeClient : IKubeClient
         return Task.FromResult(ListCore<UnstructuredObject>(gvk, options));
     }
 
-    private IReadOnlyList<T> ListCore<T>(GroupVersionKind gvk, ListOptions? options)
+    private ListPage<T> ListCore<T>(GroupVersionKind gvk, ListOptions? options)
         where T : class, IKubernetesObject<V1ObjectMeta>
     {
         var ns = IsClusterScoped(gvk) ? null : options?.Namespace;
@@ -392,12 +392,8 @@ public sealed partial class InMemoryFakeClient : IKubeClient
             }
         }
 
-        if (options?.Limit is > 0 && matches.Count > options.Limit.Value)
-        {
-            matches = matches.Take(options.Limit.Value).ToList();
-        }
-
-        return matches.Select(DeserializeObject<T>).ToList();
+        // Like controller-runtime's fake tracker, return the full filtered set without server pagination.
+        return new ListPage<T>(matches.Select(DeserializeObject<T>).ToList(), string.Empty, null);
     }
 
     public Task CreateAsync<T>(T obj, CreateOptions? options = null, CancellationToken cancellationToken = default)

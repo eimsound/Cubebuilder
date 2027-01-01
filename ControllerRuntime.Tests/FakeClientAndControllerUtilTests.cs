@@ -480,7 +480,7 @@ public sealed class FakeClientAndControllerUtilTests
             await client.CreateAsync(new V1ConfigMap { Metadata = new() { NamespaceProperty = "ns", Name = name } });
         await client.DeleteAllOfAsync<V1ConfigMap>(new() { Namespace = "ns", DryRun = ["All"] });
         Assert.Equal(2, (await client.ListAsync<V1ConfigMap>()).Count);
-        var snapshots = new List<Task<IReadOnlyList<V1ConfigMap>>>();
+        var snapshots = new List<Task<ListPage<V1ConfigMap>>>();
         client.OnEvent += _ => snapshots.Add(client.ListAsync<V1ConfigMap>());
         await client.DeleteAllOfAsync<V1ConfigMap>(new() { Namespace = "ns" });
         Assert.Equal(2, snapshots.Count);

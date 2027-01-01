@@ -649,7 +649,7 @@ public sealed class ManagerAndControllerIntegrationTests
     private sealed class OrderTrackingCache(ControllerRuntime.Cache.ICache inner, ConcurrentQueue<string> order) : ControllerRuntime.Cache.ICache, IDisposable
     {
         public Task<T> GetAsync<T>(NamespacedName key, CancellationToken ct = default) where T : class, k8s.IKubernetesObject<V1ObjectMeta> => inner.GetAsync<T>(key, ct);
-        public Task<IReadOnlyList<T>> ListAsync<T>(ListOptions? options = null, CancellationToken ct = default) where T : class, k8s.IKubernetesObject<V1ObjectMeta> => inner.ListAsync<T>(options, ct);
+        public Task<ListPage<T>> ListAsync<T>(ListOptions? options = null, CancellationToken ct = default) where T : class, k8s.IKubernetesObject<V1ObjectMeta> => inner.ListAsync<T>(options, ct);
         public Task IndexFieldAsync<T>(string field, Func<T, IEnumerable<string>> extractor, CancellationToken ct = default) where T : class, k8s.IKubernetesObject<V1ObjectMeta> => inner.IndexFieldAsync(field, extractor, ct);
         public Task<ControllerRuntime.Cache.IInformer<T>> GetInformerAsync<T>(CancellationToken ct = default) where T : class, k8s.IKubernetesObject<V1ObjectMeta>
         {
@@ -673,7 +673,7 @@ public sealed class ManagerAndControllerIntegrationTests
     private sealed class NeverSyncingCache : ControllerRuntime.Cache.ICache
     {
         public Task<T> GetAsync<T>(NamespacedName key, CancellationToken ct = default) where T : class, k8s.IKubernetesObject<V1ObjectMeta> => throw new NotImplementedException();
-        public Task<IReadOnlyList<T>> ListAsync<T>(ListOptions? options = null, CancellationToken ct = default) where T : class, k8s.IKubernetesObject<V1ObjectMeta> => throw new NotImplementedException();
+        public Task<ListPage<T>> ListAsync<T>(ListOptions? options = null, CancellationToken ct = default) where T : class, k8s.IKubernetesObject<V1ObjectMeta> => throw new NotImplementedException();
         public Task IndexFieldAsync<T>(string field, Func<T, IEnumerable<string>> extractor, CancellationToken ct = default) where T : class, k8s.IKubernetesObject<V1ObjectMeta> => Task.CompletedTask;
         public async Task<ControllerRuntime.Cache.IInformer<T>> GetInformerAsync<T>(CancellationToken ct = default) where T : class, k8s.IKubernetesObject<V1ObjectMeta>
         {

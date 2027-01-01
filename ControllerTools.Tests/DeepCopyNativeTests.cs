@@ -594,7 +594,31 @@ public sealed class DeepCopyNativeTests
                 }
                 catch (InvalidOperationException) { }
 
+                using var http = new HttpClient(new PodPageHandler());
+                using var direct = new KubernetesApiClient(http, new Uri("https://kube.mock"));
+                IReader reader = direct;
+                var page = await reader.ListAsync<k8s.Models.V1Pod>(new() { Namespace = "ns", Limit = 16 });
+                if (page.Items.Single().Metadata.Name != "pod-00" || page.ResourceVersion != "123" || page.ContinueToken != "a+/=")
+                    throw new Exception("Native LIST response lost an item or page metadata");
+
                 Console.WriteLine("verified");
+
+                sealed class PodPageHandler : HttpMessageHandler
+                {
+                    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+                    {
+                        if (request.RequestUri!.PathAndQuery != "/api/v1/namespaces/ns/pods?limit=16")
+                            throw new Exception("Unexpected LIST request");
+                        return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+                        {
+                            Content = new StringContent("""
+                                {"apiVersion":"v1","kind":"PodList","items":[{"metadata":{"name":"pod-00"}}],
+                                 "metadata":{"continue":"a+/=","resourceVersion":"123"}}
+                                """, System.Text.Encoding.UTF8, "application/json")
+                        });
+                    }
+                }
+
                 class ExternalState : WidgetSpec.State { }
 
                 public sealed class Converted : CustomResource<ConfigSpec>

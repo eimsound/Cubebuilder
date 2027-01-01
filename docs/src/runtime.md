@@ -6,6 +6,26 @@ Use `manager.Client` for routine reconciliation. It reads typed objects through 
 
 By default, the client bypasses the cache for `UnstructuredObject`. Set `CacheUnstructured = true` in `ManagerOptions` or `ClusterOptions` to cache dynamic objects. Add a type to `UncachedTypes` when its reads should always go to the server.
 
+## Page through a collection
+
+Use `manager.ApiReader` for server pagination. Each `ListAsync<T>` call returns a single `ListPage<T>`. Process its items before requesting the next page to bound memory use.
+
+```csharp
+var options = new ControllerRuntime.Client.ListOptions { Namespace = "default", Limit = 16 };
+do
+{
+    var page = await manager.ApiReader.ListAsync<k8s.Models.V1Pod>(options, cancellationToken);
+    foreach (var pod in page.Items)
+        Console.WriteLine(pod.Metadata.Name);
+    options.Continue = page.ContinueToken;
+}
+while (!string.IsNullOrEmpty(options.Continue));
+```
+
+Keep the namespace, selectors and limit unchanged. Pass the token back verbatim, even after an empty page. Only a missing or empty token ends the scan. `ResourceVersion` identifies the list snapshot. If the server returns HTTP 410, `ListAsync` throws `KubeApiException`. Discard partial results and restart from the first page if you need a consistent snapshot. Cancellation and errors must not count as a completed scan.
+
+Cached reads cap results at `Limit`, return `continue-not-supported` and reject continuation requests. The in-memory fake returns the whole filtered collection. Use EnvTest to verify server pagination.
+
 ## Connect to a second cluster
 
 `Ctrl.GetConfig()` reads the files listed in `KUBECONFIG`. If you leave it unset, the runtime uses the in-cluster configuration when available. Otherwise it reads `~/.kube/config`.

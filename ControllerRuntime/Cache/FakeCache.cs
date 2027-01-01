@@ -71,7 +71,7 @@ public sealed class FakeCache : ICache, IDisposable
         throw KubeApiException.NotFound(gvk.Kind, key.ToString());
     }
 
-    public Task<IReadOnlyList<T>> ListAsync<T>(ListOptions? options = null, CancellationToken cancellationToken = default)
+    public Task<ListPage<T>> ListAsync<T>(ListOptions? options = null, CancellationToken cancellationToken = default)
         where T : class, IKubernetesObject<V1ObjectMeta>
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -92,7 +92,7 @@ public sealed class FakeCache : ICache, IDisposable
         return Task.FromResult(target);
     }
 
-    public Task<IReadOnlyList<UnstructuredObject>> ListAsync(GroupVersionKind gvk, ListOptions? options = null, CancellationToken cancellationToken = default)
+    public Task<ListPage<UnstructuredObject>> ListAsync(GroupVersionKind gvk, ListOptions? options = null, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         return Task.FromResult(GetOrCreateInformer<UnstructuredObject>(gvk).List(options));

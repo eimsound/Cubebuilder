@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using k8s;
 using k8s.Models;
 using KubeMachinery.Apply;
+using KubeMachinery.Meta;
 using KubeMachinery.Schema;
 
 namespace ControllerRuntime.Client;
@@ -15,7 +16,11 @@ public interface IReader
     Task<T> GetAsync<T>(NamespacedName key, CancellationToken cancellationToken = default)
         where T : class, IKubernetesObject<V1ObjectMeta>;
 
-    Task<IReadOnlyList<T>> ListAsync<T>(ListOptions? options = null, CancellationToken cancellationToken = default)
+    /// <summary>
+    /// Reads one page. Use the manager's ApiReader for server pagination. Keep the query unchanged
+    /// except for ListOptions.Continue. An expired token propagates as HTTP 410 without a relist.
+    /// </summary>
+    Task<ListPage<T>> ListAsync<T>(ListOptions? options = null, CancellationToken cancellationToken = default)
         where T : class, IKubernetesObject<V1ObjectMeta>;
 
     Task<UnstructuredObject> GetAsync(
@@ -24,13 +29,13 @@ public interface IReader
         CancellationToken cancellationToken = default) =>
         throw new NotSupportedException($"'{GetType().Name}' does not support UnstructuredObject GetAsync with a target template.");
 
-    Task<IReadOnlyList<UnstructuredObject>> ListAsync(
+    Task<ListPage<UnstructuredObject>> ListAsync(
         GroupVersionKind gvk,
         ListOptions? options = null,
         CancellationToken cancellationToken = default) =>
         throw new NotSupportedException($"'{GetType().Name}' does not support UnstructuredObject ListAsync by GVK.");
 
-    Task<IReadOnlyList<UnstructuredObject>> ListAsync(
+    Task<ListPage<UnstructuredObject>> ListAsync(
         UnstructuredObject template,
         ListOptions? options = null,
         CancellationToken cancellationToken = default)

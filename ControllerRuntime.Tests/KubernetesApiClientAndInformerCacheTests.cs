@@ -161,7 +161,7 @@ public sealed class KubernetesApiClientAndInformerCacheTests
             { Timeout = TimeSpan.FromMilliseconds(timeoutMs) };
         using var client = new KubernetesApiClient(http, new Uri("https://cancel.mock"));
         using var caller = new CancellationTokenSource();
-        var list = client.ListAsync<V1ConfigMap>(cancellationToken: caller.Token);
+        var list = client.ListAsync<V1ConfigMap>(new() { Limit = 16, Continue = "next" }, caller.Token);
         await body.Waiting.Task.WaitAsync(TimeSpan.FromSeconds(5));
         await caller.CancelAsync();
         var ex = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => list.WaitAsync(TimeSpan.FromSeconds(5)));

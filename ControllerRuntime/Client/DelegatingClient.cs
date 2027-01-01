@@ -2,6 +2,7 @@ using ControllerRuntime.Cache;
 using k8s;
 using k8s.Models;
 using KubeMachinery.Apply;
+using KubeMachinery.Meta;
 using KubeMachinery.Schema;
 
 namespace ControllerRuntime.Client;
@@ -45,7 +46,7 @@ public sealed class DelegatingClient : IKubeClient
             ? _writeClient.GetAsync<T>(key, cancellationToken)
             : _cache.GetAsync<T>(key, cancellationToken);
 
-    public Task<IReadOnlyList<T>> ListAsync<T>(ListOptions? options = null, CancellationToken cancellationToken = default)
+    public Task<ListPage<T>> ListAsync<T>(ListOptions? options = null, CancellationToken cancellationToken = default)
         where T : class, IKubernetesObject<V1ObjectMeta> =>
         ShouldBypassCache(typeof(T))
             ? _writeClient.ListAsync<T>(options, cancellationToken)
@@ -57,7 +58,7 @@ public sealed class DelegatingClient : IKubeClient
         CancellationToken cancellationToken = default) =>
         (ShouldBypassCache(typeof(UnstructuredObject)) ? (IReader)_writeClient : _cache).GetAsync(key, target, cancellationToken);
 
-    public Task<IReadOnlyList<UnstructuredObject>> ListAsync(
+    public Task<ListPage<UnstructuredObject>> ListAsync(
         GroupVersionKind gvk,
         ListOptions? options = null,
         CancellationToken cancellationToken = default) =>

@@ -5,6 +5,7 @@ using ControllerRuntime.Manager;
 using ControllerRuntime.Recorder;
 using k8s;
 using k8s.Models;
+using KubeMachinery.Meta;
 using KubeMachinery.Schema;
 using Xunit;
 
@@ -225,7 +226,7 @@ public sealed class ClusterTests
         public Task<bool> WaitForCacheSyncAsync(CancellationToken ct) => Sync.Task.WaitAsync(ct);
         public Task<T> GetAsync<T>(NamespacedName key, CancellationToken ct)
             where T : class, IKubernetesObject<V1ObjectMeta> => throw new NotSupportedException();
-        public Task<IReadOnlyList<T>> ListAsync<T>(ListOptions? options, CancellationToken ct)
+        public Task<ListPage<T>> ListAsync<T>(ListOptions? options, CancellationToken ct)
             where T : class, IKubernetesObject<V1ObjectMeta> => throw new NotSupportedException();
         public Task<IInformer<T>> GetInformerAsync<T>(CancellationToken ct)
             where T : class, IKubernetesObject<V1ObjectMeta> => throw new NotSupportedException();
