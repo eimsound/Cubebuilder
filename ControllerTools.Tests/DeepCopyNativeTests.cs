@@ -595,8 +595,8 @@ public sealed class DeepCopyNativeTests
                 catch (InvalidOperationException) { }
 
                 using var http = new HttpClient(new PodPageHandler());
-                using var direct = new KubernetesApiClient(http, new Uri("https://kube.mock"));
-                IReader reader = direct;
+                using var paginationClient = new KubernetesApiClient(http, new Uri("https://kube.mock"));
+                IReader reader = paginationClient;
                 var page = await reader.ListAsync<k8s.Models.V1Pod>(new() { Namespace = "ns", Limit = 16 });
                 if (page.Items.Single().Metadata.Name != "pod-00" || page.ResourceVersion != "123" || page.ContinueToken != "a+/=")
                     throw new Exception("Native LIST response lost an item or page metadata");
