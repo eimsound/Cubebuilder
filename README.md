@@ -4,6 +4,11 @@
 
 <h1 align="center">Cubebuilder</h1>
 
+> [!WARNING]
+> This is an experimental vibe coding project. We do not recommend using it.
+>
+> 本项目是 Vibe Coding 实验性项目，不建议使用。
+
 <p align="center">
   <a href="https://github.com/eimsound/Cubebuilder/actions/workflows/ci.yml"><img src="https://github.com/eimsound/Cubebuilder/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI on main"></a>
   <a href="https://www.nuget.org/packages/Cubebuilder"><img src="https://img.shields.io/nuget/vpre/Cubebuilder.svg" alt="NuGet"></a>
