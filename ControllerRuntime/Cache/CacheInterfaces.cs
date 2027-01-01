@@ -1,6 +1,7 @@
 using ControllerRuntime.Client;
 using k8s;
 using k8s.Models;
+using KubeMachinery.Meta;
 using KubeMachinery.Schema;
 
 namespace ControllerRuntime.Cache;
@@ -70,7 +71,7 @@ public interface IInformer<T> : IInformer
 
     bool TryGet(NamespacedName key, out T? obj);
 
-    IReadOnlyList<T> List(ListOptions? options = null);
+    ListPage<T> List(ListOptions? options = null);
 }
 
 /// <summary>

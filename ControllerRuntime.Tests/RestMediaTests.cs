@@ -42,6 +42,94 @@ public sealed class RestMediaTests
     }
 
     [Theory]
+    [InlineData(KubeMediaTypes.Json)]
+    [InlineData(KubeMediaTypes.Protobuf)]
+    [InlineData(KubeMediaTypes.Cbor)]
+    public async Task ListPagePreservesOpaqueTokenAcrossEmptyPage(string mediaType)
+    {
+        const string token = " a+b/c==%2B&?# ";
+        var requests = 0;
+        using var http = new HttpClient(new Handler((request, _) =>
+        {
+            var query = request.RequestUri!.Query;
+            Assert.Equal("/api/v1/namespaces/ns/pods", request.RequestUri.AbsolutePath);
+            Assert.Contains("limit=16", query);
+            Assert.Contains("labelSelector=app%3Dbackup", query);
+            if (++requests == 1)
+            {
+                Assert.DoesNotContain("continue=", query);
+                return Task.FromResult(Response(mediaType, Encode(mediaType, """
+                    {"apiVersion":"v1","kind":"PodList","items":[],"metadata":{"continue":" a+b/c==%2B&?# ","resourceVersion":"42"}}
+                    """)));
+            }
+            Assert.Equal(2, requests);
+            Assert.Contains("&continue=" + Uri.EscapeDataString(token), query);
+            return Task.FromResult(Response(mediaType, Encode(mediaType, """
+                {"apiVersion":"v1","kind":"PodList","metadata":{"resourceVersion":"42"},"items":[{"metadata":{"name":"last"}}]}
+                """)));
+        }));
+        using var transport = new KubeHttpTransport(http, Server, new() { ContentType = mediaType });
+        using var client = new KubernetesApiClient(transport);
+        IReader reader = client;
+        var options = new ListOptions { Namespace = "ns", Limit = 16, LabelSelector = "app=backup" };
+        var page = await reader.ListAsync<V1Pod>(options);
+        Assert.Equal(1, requests);
+        Assert.Empty(page.Items);
+        Assert.Equal("42", page.ResourceVersion);
+        Assert.Equal(token, page.ContinueToken);
+        options.Continue = page.ContinueToken;
+        var last = await reader.ListAsync<V1Pod>(options);
+        Assert.Equal("last", Assert.Single(last.Items).Metadata.Name);
+        Assert.Equal(page.ResourceVersion, last.ResourceVersion);
+        Assert.True(string.IsNullOrEmpty(last.ContinueToken));
+    }
+
+    [Fact]
+    public async Task ListPageExpiredTokenPropagatesGoneWithoutRelisting()
+    {
+        var requests = 0;
+        using var http = new HttpClient(new Handler((request, _) =>
+        {
+            requests++;
+            Assert.Contains("continue=old", request.RequestUri!.Query);
+            return Task.FromResult(Response(KubeMediaTypes.Json, Encoding.UTF8.GetBytes(Gone), HttpStatusCode.Gone));
+        }));
+        using var client = new KubernetesApiClient(http, Server);
+        var error = await Assert.ThrowsAsync<KubeApiException>(() =>
+            client.ListAsync<V1Pod>(new() { Limit = 16, Continue = "old" }));
+        Assert.Equal(HttpStatusCode.Gone, error.StatusCode);
+        Assert.Equal("Expired", error.Reason);
+        Assert.Equal(1, requests);
+    }
+
+    [Fact]
+    public async Task ListPageCacheRejectsContinuationAndDirectReadsRetainMetadata()
+    {
+        var fake = InMemoryFakeClient.Builder().WithObjects(
+            new V1Pod { Metadata = new() { Name = "a", NamespaceProperty = "ns" } },
+            new V1Pod { Metadata = new() { Name = "b", NamespaceProperty = "ns" } }).Build();
+        var options = new ListOptions { Limit = 1 };
+        Assert.Equal(2, (await fake.ListAsync<V1Pod>(options)).Items.Count);
+        using var cache = fake.CreateCache();
+        using var http = new HttpClient(new Handler((_, _) => Task.FromResult(Response(
+            KubeMediaTypes.Json, Encoding.UTF8.GetBytes("""
+                {"kind":"PodList","apiVersion":"v1","metadata":{"continue":"next","resourceVersion":"7"},"items":[]}
+                """)))));
+        using var direct = new KubernetesApiClient(http, Server);
+        IReader split = new DelegatingClient(direct, cache);
+        var cached = await split.ListAsync<V1Pod>(options);
+        Assert.Single(cached.Items);
+        Assert.Equal("continue-not-supported", cached.ContinueToken);
+        await Assert.ThrowsAsync<NotSupportedException>(() =>
+            split.ListAsync<V1Pod>(new() { Continue = "next" }));
+        var unstructured = await split.ListAsync(new GroupVersionKind("", "v1", "Pod"), options);
+        Assert.Equal("next", unstructured.ContinueToken);
+        Assert.Equal("7", unstructured.ResourceVersion);
+        var uncached = new DelegatingClient(direct, cache, [typeof(V1Pod)]);
+        Assert.Equal("next", (await uncached.ListAsync<V1Pod>(options)).ContinueToken);
+    }
+
+    [Theory]
     [InlineData(null, false, KubeMediaTypes.Protobuf)]
     [InlineData(null, true, KubeMediaTypes.Json)]
     [InlineData(KubeMediaTypes.Json, false, KubeMediaTypes.Json)]

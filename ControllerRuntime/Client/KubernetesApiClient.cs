@@ -86,7 +86,7 @@ public sealed class KubernetesApiClient : IKubeClient, IDisposable
         return target;
     }
 
-    public async Task<IReadOnlyList<T>> ListAsync<T>(ListOptions? options = null, CancellationToken cancellationToken = default)
+    public async Task<ListPage<T>> ListAsync<T>(ListOptions? options = null, CancellationToken cancellationToken = default)
         where T : class, IKubernetesObject<V1ObjectMeta>
     {
         if (typeof(T) == typeof(UnstructuredObject))
@@ -99,7 +99,7 @@ public sealed class KubernetesApiClient : IKubeClient, IDisposable
         return await ListCoreAsync<T>(gvk, gvr, isNamespaced, options, cancellationToken).ConfigureAwait(false);
     }
 
-    public async Task<IReadOnlyList<UnstructuredObject>> ListAsync(
+    public async Task<ListPage<UnstructuredObject>> ListAsync(
         GroupVersionKind gvk,
         ListOptions? options = null,
         CancellationToken cancellationToken = default)
@@ -242,7 +242,7 @@ public sealed class KubernetesApiClient : IKubeClient, IDisposable
         }
     }
 
-    private async Task<IReadOnlyList<T>> ListCoreAsync<T>(
+    private async Task<ListPage<T>> ListCoreAsync<T>(
         GroupVersionKind gvk,
         GroupVersionResource gvr,
         bool isNamespaced,
@@ -254,10 +254,10 @@ public sealed class KubernetesApiClient : IKubeClient, IDisposable
         var path = KubernetesRestHelper.BuildCollectionPath(gvr, targetNs);
         var query = BuildListQueryParams(options);
 
-        var (items, _, _) = await KubernetesRestHelper.GetStreamedAsync(_transport, path, query,
+        var (items, resourceVersion, continueToken) = await KubernetesRestHelper.GetStreamedAsync(_transport, path, query,
             new ListPageReader<T>(gvk).ReadAsync, cancellationToken,
             new RestResource(gvk, typeof(T))).ConfigureAwait(false);
-        return items;
+        return new ListPage<T>(items, resourceVersion, continueToken);
     }
 
     private async Task<TSub> GetSubResourceAsync<TParent, TSub>(string subResource, TParent obj, CancellationToken cancellationToken)

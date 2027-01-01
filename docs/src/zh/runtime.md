@@ -6,6 +6,26 @@
 
 默认情况下，客户端读取 `UnstructuredObject` 时会绕过缓存。要缓存动态对象，在 `ManagerOptions` 或 `ClusterOptions` 中设置 `CacheUnstructured = true`。如果某类对象每次都需要从服务器读取，将该类型加入 `UncachedTypes`。
 
+## 分页读取资源
+
+通过 `manager.ApiReader` 向 API 服务器分页查询。每次调用 `ListAsync<T>` 返回一页 `ListPage<T>`。处理完当前页再请求下一页，可以限制内存占用。
+
+```csharp
+var options = new ControllerRuntime.Client.ListOptions { Namespace = "default", Limit = 16 };
+do
+{
+    var page = await manager.ApiReader.ListAsync<k8s.Models.V1Pod>(options, cancellationToken);
+    foreach (var pod in page.Items)
+        Console.WriteLine(pod.Metadata.Name);
+    options.Continue = page.ContinueToken;
+}
+while (!string.IsNullOrEmpty(options.Continue));
+```
+
+保持命名空间、选择器和每页上限不变。即使当前页没有对象，也要原样传回非空令牌。只有令牌缺失或为空时才算读完。`ResourceVersion` 标识列表快照。若 API 服务器返回 HTTP 410，`ListAsync` 会抛出 `KubeApiException`。需要一致快照时，丢弃已有结果，从第一页重新读取。取消或出错时，不能把已读部分当作完整结果。
+
+缓存读取会按 `Limit` 限制返回数量，令牌为 `continue-not-supported`，传入非空令牌会报错。内存假客户端返回全部匹配对象。用 EnvTest 验证服务端分页。
+
 ## 连接第二个集群
 
 `Ctrl.GetConfig()` 读取 `KUBECONFIG` 列出的配置文件。未设置该变量时，运行时优先使用集群内配置。如果没有可用的集群内配置，则读取 `~/.kube/config`。

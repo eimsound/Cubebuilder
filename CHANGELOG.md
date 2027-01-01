@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.0-preview.3 - 2027-01-01
+
+- [Page through Kubernetes collections](docs/src/runtime.md#page-through-a-collection) with `manager.ApiReader.ListAsync<T>`. Each response exposes `Items`, `ResourceVersion` and the opaque `ContinueToken`. An expired token propagates HTTP 410 without an unbounded retry.
+- Rebuild callers and update custom `IReader` implementations to return `Task<KubeMachinery.Meta.ListPage<T>>` and custom `IInformer<T>.List` implementations to return `ListPage<T>`. The page implements `IReadOnlyList<T>`. Cache reads reject continuation tokens. The in-memory fake now returns all matches, including when a limit is supplied.
+
 ## 0.1.0-preview.2 - 2027-01-01
 
 ### Upgrading from preview.1

@@ -231,7 +231,7 @@ public sealed class InformerCache : ICache, IDisposable
         throw KubeApiException.NotFound(gvk.Kind, key.ToString());
     }
 
-    public async Task<IReadOnlyList<T>> ListAsync<T>(ListOptions? options = null, CancellationToken cancellationToken = default)
+    public async Task<ListPage<T>> ListAsync<T>(ListOptions? options = null, CancellationToken cancellationToken = default)
         where T : class, IKubernetesObject<V1ObjectMeta>
     {
         var informer = await GetReadInformerAsync<T>(null, null, options?.Namespace, cancellationToken).ConfigureAwait(false);
@@ -348,7 +348,7 @@ public sealed class InformerCache : ICache, IDisposable
         return target;
     }
 
-    public async Task<IReadOnlyList<UnstructuredObject>> ListAsync(GroupVersionKind gvk, ListOptions? options = null,
+    public async Task<ListPage<UnstructuredObject>> ListAsync(GroupVersionKind gvk, ListOptions? options = null,
         CancellationToken cancellationToken = default)
     {
         var informer = await GetReadInformerAsync<UnstructuredObject>(
