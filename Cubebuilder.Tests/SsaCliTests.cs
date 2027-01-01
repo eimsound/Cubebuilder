@@ -268,6 +268,10 @@ public sealed class SsaCliTests
                 "--skip-dotnet-version-check", "--fetch-deps=false"
             ]) == 0, errors.ToString());
 
+            // Install a stub controller-gen so Make satisfies the prerequisite immediately without fetching tools.
+            fs.WriteAllText("bin/controller-gen", "#!/bin/sh\nexit 0\n");
+            File.SetUnixFileMode(Path.Combine(dir, "bin/controller-gen"), UnixFileMode.UserRead | UnixFileMode.UserExecute);
+
             // Make the project's generate target fail immediately without touching manifests.
             var makefile = fs.ReadAllText("Makefile");
             var failing = Regex.Replace(makefile, @"(?m)^(generate: [^\n]*\n)", "$1\t@exit 1\n");

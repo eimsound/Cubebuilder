@@ -25,8 +25,7 @@ public sealed partial class EndToEndOperatorTests
         new("networking.k8s.io", "v1beta1", "Ingress", "ingresses")
     ];
 
-    [Fact]
-    public async Task WebhookHa_NativeManagers_ServeMutualTlsAdmissionThroughoutRollingUpgrade()
+    internal async Task RunWebhookHaTestAsync()
     {
         var directory = Directory.CreateDirectory(Path.Combine(_feed.TempRoot, "ha-operator")).FullName;
         try

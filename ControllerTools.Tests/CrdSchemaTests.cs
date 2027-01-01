@@ -210,6 +210,26 @@ public sealed class CrdSchemaTests
 
     // --- H1: recursion ---
 
+    [Theory]
+    [InlineData(5)]
+    [InlineData(6)]
+    [InlineData(7)]
+    [InlineData(8)]
+    public void NestedGenericObjectsRetainTheirLeafSchema(int depth)
+    {
+        var type = "int";
+        for (var i = 0; i < depth; i++) type = $"Box<{type}>";
+        JsonNode node = Property($"public {type}? Root {{ get; set; }}",
+            "public class Box<T> { public T Value { get; set; } }");
+        for (var i = 0; i < depth; i++)
+        {
+            Assert.Null(node[Preserve]);
+            node = node["properties"]!["value"]!;
+        }
+        Assert.Equal("integer", (string)node["type"]!);
+        Assert.Equal("int32", (string)node["format"]!);
+    }
+
     [Fact]
     public void SelfReferentialCollectionsTerminateWithTheRightShape()
     {
@@ -234,8 +254,27 @@ public sealed class CrdSchemaTests
         Assert.Equal("array", (string)spec["nd"]!["items"]!["type"]!);
         Assert.True((bool)spec["nd"]!["items"]!["items"]![Preserve]!);
         Assert.Equal("object", (string)spec["node"]!["properties"]!["next"]!["type"]!);
+        AssertBranch(spec["branch"]!, 8);
         Assert.Equal("array", (string)spec["person"]!["properties"]!["friends"]!["type"]!);
         Assert.True((bool)spec["person"]!["properties"]!["byName"]!["additionalProperties"]![Preserve]!);
+
+        static void AssertBranch(JsonNode node, int remaining)
+        {
+            Assert.Equal("object", (string)node["type"]!);
+            if (remaining == 0)
+            {
+                Assert.True((bool)node[Preserve]!);
+                Assert.Null(node["properties"]);
+                return;
+            }
+
+            Assert.Null(node[Preserve]);
+            var fields = node["properties"]!;
+            AssertBranch(fields["left"]!, remaining - 1);
+            AssertBranch(fields["right"]!, remaining - 1);
+            Assert.Equal("array", (string)fields["more"]!["type"]!);
+            AssertBranch(fields["more"]!["items"]!, remaining - 1);
+        }
     }
 
     // --- H5: upstream markers ---

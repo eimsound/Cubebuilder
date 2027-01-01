@@ -455,7 +455,7 @@ public sealed class LeaseLeaderElector : ILeaderElector
 
     private async Task TryReleaseAsync()
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5), _timeProvider);
         try
         {
             var key = new NamespacedName(_leaseNamespace, _options.LeaseName);

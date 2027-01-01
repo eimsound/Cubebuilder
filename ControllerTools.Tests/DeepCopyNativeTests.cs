@@ -637,9 +637,12 @@ public sealed class DeepCopyNativeTests
                 [JsonSerializable(typeof(Mode))]
                 internal partial class ApplyContext : JsonSerializerContext { }
                 """");
-            var log = await Run("dotnet", "publish", "-m:2", "-nr:false", "-c", "Release", "-o", "native", "-warnaserror");
+            var log = await Run("dotnet", "publish", $"-m:{Math.Min(Environment.ProcessorCount, 2)}", "-nr:false", "--disable-build-servers",
+                "-c", "Release", "-o", "native", "-warnaserror");
             Assert.DoesNotMatch(@"\bIL[23]\d{3}\b", log);
             var probe = Path.Combine(directory.FullName, "native", OperatingSystem.IsWindows() ? "Probe.exe" : "Probe");
+            Assert.True(File.Exists(probe));
+            Assert.False(File.Exists(Path.Combine(directory.FullName, "native", "Probe.dll")));
             Assert.Contains("verified", await Run(probe));
         }
         finally

@@ -1281,8 +1281,11 @@ public sealed class CSharpV1PluginTests
             var runner = new DefaultExternalProcessRunner(TimeSpan.FromMinutes(3));
             var build = runner.Run("dotnet", "", ["build", "MyOperator.csproj", "-m:4", "-nr:false", "-warnaserror"], dir.FullName);
             Assert.True(build.Succeeded, build.StandardOutput + build.StandardError);
+            var appHost = Path.Combine(dir.FullName, "bin", "Debug", "net11.0", OperatingSystem.IsWindows() ? "MyOperator.exe" : "MyOperator");
             ExternalProcessResult Run(params string[] args) =>
-                runner.Run("dotnet", "", ["bin/Debug/net11.0/MyOperator.dll", .. args], dir.FullName);
+                File.Exists(appHost)
+                    ? runner.Run(appHost, "", [.. args], dir.FullName)
+                    : runner.Run("dotnet", "", ["bin/Debug/net11.0/MyOperator.dll", .. args], dir.FullName);
             var probe = Run("--health-probe-bind-address=127.0.0.1:0");
             Assert.True(probe.Succeeded, probe.StandardOutput + probe.StandardError);
             Assert.Contains(mode == "none" ? "ready=200 ok" : "ready=500 [-]webhook failed", probe.StandardOutput);
@@ -1291,22 +1294,37 @@ public sealed class CSharpV1PluginTests
             var help = Run("--help");
             Assert.Contains("--webhook-drain-delay", help.StandardOutput);
             Assert.Contains("--webhook-client-ca-name", help.StandardOutput);
+            var cases = new List<Action>
+            {
+                () =>
+                {
+                    var separate = Run("--webhook-client-ca-name=ca.pem", "--webhook-drain-delay", "15s");
+                    Assert.True(separate.Succeeded, separate.StandardError);
+                    Assert.Contains("ca.pem|15000|30", separate.StandardOutput);
+                },
+                () => Assert.Equal(2, Run("--webhook-client-ca-name").ExitCode)
+            };
             foreach (var (duration, expected) in new[]
                      {
                          ("5s", "5000|30"), ("500ms", "500|30"), ("1m", "60000|75"),
                          ("0", "0|30"), ("0s", "0|30"), ("00:00:16", "16000|31")
                      })
             {
-                var parsed = Run("--webhook-client-ca-name", "ca.pem", "--webhook-drain-delay=" + duration);
-                Assert.True(parsed.Succeeded, parsed.StandardError);
-                Assert.Contains("ca.pem|" + expected, parsed.StandardOutput);
+                cases.Add(() =>
+                {
+                    var parsed = Run("--webhook-client-ca-name", "ca.pem", "--webhook-drain-delay=" + duration);
+                    Assert.True(parsed.Succeeded, parsed.StandardError);
+                    Assert.Contains("ca.pem|" + expected, parsed.StandardOutput);
+                });
             }
-            var separate = Run("--webhook-client-ca-name=ca.pem", "--webhook-drain-delay", "15s");
-            Assert.True(separate.Succeeded, separate.StandardError);
-            Assert.Contains("ca.pem|15000|30", separate.StandardOutput);
             foreach (var invalid in new[] { "-1s", "-00:00:05", "1", "ms", "1x", "1:bad", "9999999999m", "" })
-                Assert.Equal(2, Run("--webhook-drain-delay", invalid).ExitCode);
-            Assert.Equal(2, Run("--webhook-client-ca-name").ExitCode);
+            {
+                cases.Add(() => Assert.Equal(2, Run("--webhook-drain-delay", invalid).ExitCode));
+            }
+            Parallel.ForEach(cases, new ParallelOptions
+            {
+                MaxDegreeOfParallelism = Math.Min(Environment.ProcessorCount, 4)
+            }, action => action());
         }
         finally
         {

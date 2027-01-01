@@ -22,23 +22,55 @@ using Xunit.Abstractions;
 namespace Cubebuilder.Tests;
 
 /// <summary>
-/// Shared fixture that packs <c>KubeMachinery</c> and <c>ControllerRuntime</c> once per test class
+/// Shared fixture that packs <c>KubeMachinery</c> and <c>ControllerRuntime</c> once per test host
 /// into an isolated temporary NuGet feed for full-stack operator E2E tests.
 /// </summary>
-public sealed class LocalNuGetFeedFixture : IDisposable
+internal sealed class LocalNuGetFeedFixture : IDisposable
 {
+    private static Lazy<LocalNuGetFeedFixture> _shared = new(Create);
+
+    private static LocalNuGetFeedFixture Create()
+    {
+        var fixture = new LocalNuGetFeedFixture();
+        try
+        {
+            fixture.PackFeed();
+        }
+        catch
+        {
+            fixture.Dispose();
+            throw;
+        }
+
+        return fixture;
+    }
+
+    internal static void DisposeShared()
+    {
+        var feed = Interlocked.Exchange(ref _shared, new Lazy<LocalNuGetFeedFixture>(Create));
+        if (feed.IsValueCreated) feed.Value.Dispose();
+    }
+
+    /// <summary>Shared feed built once per test-host process so independent E2E classes run concurrently.</summary>
+    public static LocalNuGetFeedFixture Shared => _shared.Value;
+
+    private static readonly int FeedPackNodes = Math.Clamp(Environment.ProcessorCount / 2, 1, 4);
+
     public string RepoRoot { get; }
     public string TempRoot { get; }
     public string LocalFeedDir { get; }
     public string TempPackagesDir { get; }
 
-    public LocalNuGetFeedFixture()
+    private LocalNuGetFeedFixture()
     {
         RepoRoot = FindRepoRoot();
         TempRoot = Path.Combine(Path.GetTempPath(), $"cubebuilder-e2e-{Guid.NewGuid():N}");
         LocalFeedDir = Path.Combine(TempRoot, "local-nuget");
         TempPackagesDir = Path.Combine(TempRoot, "nuget-packages");
+    }
 
+    private void PackFeed()
+    {
         Directory.CreateDirectory(LocalFeedDir);
         Directory.CreateDirectory(TempPackagesDir);
 
@@ -51,7 +83,7 @@ public sealed class LocalNuGetFeedFixture : IDisposable
                 "dotnet",
                 ["pack", csproj, "-c", "Release", "--artifacts-path", Path.Combine(TempRoot, "pack"),
                  $"-p:Version={CubebuilderVersion.Current.CliVersion}",
-                 "-o", LocalFeedDir, "-m:1", "-nr:false", "--disable-build-servers", "-warnaserror"],
+                 "-o", LocalFeedDir, $"-m:{FeedPackNodes}", "-nr:false", "--disable-build-servers", "-warnaserror"],
                 RepoRoot,
                 timeoutSeconds: 120);
         }
@@ -149,7 +181,7 @@ public sealed class LocalNuGetFeedFixture : IDisposable
             "dotnet",
             ["pack", Path.Combine(extDir, "Acme.ExternalApi.csproj"), "-c", "Release",
              "--artifacts-path", Path.Combine(TempRoot, "pack-external"),
-             "-o", LocalFeedDir, "-m:1", "-nr:false", "--disable-build-servers", "-warnaserror"],
+             "-o", LocalFeedDir, $"-m:{FeedPackNodes}", "-nr:false", "--disable-build-servers", "-warnaserror"],
             extDir,
             timeoutSeconds: 120,
             environment: CreateBuildEnvironment());
@@ -255,16 +287,38 @@ public sealed class LocalNuGetFeedFixture : IDisposable
 /// builds and tests against locally packed <c>KubeMachinery</c> and <c>ControllerRuntime</c>
 /// packages, then publishes and runs each Native AOT manager.
 /// </summary>
-public sealed partial class EndToEndOperatorTests(LocalNuGetFeedFixture feed, ITestOutputHelper output)
-    : IClassFixture<LocalNuGetFeedFixture>
+public sealed partial class EndToEndOperatorTests(ITestOutputHelper output)
 {
     [GeneratedRegex(@"\bIL[23]\d{3}\b")]
     private static partial Regex AotDiagnosticRegex();
 
-    private readonly LocalNuGetFeedFixture _feed = feed;
+    private static readonly int BuildNodes = Math.Clamp(Environment.ProcessorCount / 4, 1, 2);
+    // Bound the entire scenario: make, restore, generated builds and tests also spawn processes.
+    // On small runners (including CI with DOTNET_PROCESSOR_COUNT=2) run one at a time.
+    private static readonly int ScenarioCount =
+        Environment.ProcessorCount >= 8 && GC.GetGCMemoryInfo().TotalAvailableMemoryBytes >= 12L * 1024 * 1024 * 1024 ? 2 : 1;
+    private static readonly SemaphoreSlim ScenarioGate = new(ScenarioCount, ScenarioCount);
+
+    internal static async Task RunScenarioAsync(Func<Task> scenario)
+    {
+        await ScenarioGate.WaitAsync();
+        try
+        {
+            await scenario();
+        }
+        finally
+        {
+            ScenarioGate.Release();
+        }
+    }
+
+    private LocalNuGetFeedFixture _feed => LocalNuGetFeedFixture.Shared;
 
     [Fact]
-    public async Task FullStackOperator_Init_Api_Webhook_ControllerGen_Build_And_Test()
+    public Task FullStackOperator_Init_Api_Webhook_ControllerGen_Build_And_Test() =>
+        RunScenarioAsync(RunFullStackOperatorTestAsync);
+
+    private async Task RunFullStackOperatorTestAsync()
     {
         var operatorDir = Path.Combine(_feed.TempRoot, $"demo-operator-{Guid.NewGuid():N}");
         Directory.CreateDirectory(operatorDir);
@@ -426,8 +480,7 @@ public sealed partial class EndToEndOperatorTests(LocalNuGetFeedFixture feed, IT
             ]);
     }
 
-    [Fact]
-    public async Task MultiGroupOperator_WithConversionWebhook_HubAndSpoke_ControllerGen_Build_And_Test()
+    internal async Task RunMultiGroupOperatorTestAsync()
     {
         var sourceDir = Path.Combine(_feed.TempRoot, $"multi-operator-{Guid.NewGuid():N}");
         var replayDir = sourceDir + "-replay";
@@ -567,8 +620,7 @@ public sealed partial class EndToEndOperatorTests(LocalNuGetFeedFixture feed, IT
         AssertCacheRequests(requests);
     }
 
-    [Fact]
-    public async Task ControllerOnlyOperator_DeployImage_Redis_StartsWithoutWebhookCerts_And_PublishesNativeAot()
+    internal async Task RunDeployImageRedisTestAsync()
     {
         var operatorDir = Directory.CreateDirectory(Path.Combine(_feed.TempRoot, "redis-operator")).FullName;
         try
@@ -623,7 +675,7 @@ public sealed partial class EndToEndOperatorTests(LocalNuGetFeedFixture feed, IT
         var resultsDir = Path.Combine(operatorDir, "TestResults", Guid.NewGuid().ToString("N"));
         RunProcessOrThrow(
             "dotnet",
-            ["test", Path.Combine(operatorDir, "Tests", "RedisOperator.Tests.csproj"), "-m:1", "-nr:false",
+            ["test", Path.Combine(operatorDir, "Tests", "RedisOperator.Tests.csproj"), $"-m:{BuildNodes}", "-nr:false",
              "--disable-build-servers", "-warnaserror", "--filter", $"FullyQualifiedName={conversionTest}",
              "--logger", "trx;LogFileName=conversion.trx", "--results-directory", resultsDir],
             operatorDir,
@@ -644,8 +696,7 @@ public sealed partial class EndToEndOperatorTests(LocalNuGetFeedFixture feed, IT
         Assert.False(fs.FileExists("config/crd/bases/cache.example.io_workers.yaml"));
     }
 
-    [Fact]
-    public async Task NamespaceScopedOperator_BuiltIn_ExternalApi_And_Webhooks_Build_Test_And_PublishNativeAot()
+    internal async Task RunNamespaceScopedOperatorTestAsync()
     {
         var operatorDir = Directory.CreateDirectory(
             Path.Combine(_feed.TempRoot, $"scoped-operator-{Guid.NewGuid():N}")).FullName;
@@ -820,8 +871,7 @@ public sealed partial class EndToEndOperatorTests(LocalNuGetFeedFixture feed, IT
             forbiddenWatches: ["v1/configmaps", "platform.acme.io/v1/widgets"]);
     }
 
-    [Fact]
-    public void CubebuilderCli_NativeAotPublish_ExecutesOptionalPluginsCleanly()
+    internal Task RunCubebuilderCliNativeAotTest()
     {
         var cliDir = Path.Combine(_feed.TempRoot, "cli");
         var cliBuildDir = Path.Combine(_feed.TempRoot, "cli-build");
@@ -832,7 +882,8 @@ public sealed partial class EndToEndOperatorTests(LocalNuGetFeedFixture feed, IT
             var binary = PublishNative(project, "cubebuilder", _feed.RepoRoot, cliDir,
                 artifactsPath: cliBuildDir);
             _feed.WriteNuGetConfig(workspace);
-            void Run(params string[] args) => RunProcessOrThrow(binary, args, workspace, timeoutSeconds: 120);
+            var env = _feed.CreateBuildEnvironment();
+            void Run(params string[] args) => RunProcessOrThrow(binary, args, workspace, timeoutSeconds: 120, environment: env);
 
             Run("init", "--domain", "example.io", "--repo", "example.io/demo-operator", "--project-name", "demo-operator");
             Run("create", "api", "--group", "cache", "--version", "v1alpha1", "--kind", "Memcached", "--resource", "--controller");
@@ -854,6 +905,7 @@ public sealed partial class EndToEndOperatorTests(LocalNuGetFeedFixture feed, IT
             TryDeleteDirectory(cliBuildDir);
             TryDeleteDirectory(workspace);
         }
+        return Task.CompletedTask;
     }
 
     internal static void TryDeleteDirectory(string path)
@@ -1436,7 +1488,7 @@ public sealed partial class EndToEndOperatorTests(LocalNuGetFeedFixture feed, IT
         Assert.True(File.Exists(slnxPath), $"Expected solution file at {slnxPath}");
         RunProcessOrThrow(
             "dotnet",
-            ["build", slnxPath, "-m:1", "-nr:false", "--disable-build-servers", "-warnaserror", "-v", "minimal"],
+            ["build", slnxPath, $"-m:{BuildNodes}", "-nr:false", "--disable-build-servers", "-warnaserror", "-v", "minimal"],
             operatorDir,
             timeoutSeconds: 180,
             environment: env);
@@ -1473,10 +1525,16 @@ public sealed partial class EndToEndOperatorTests(LocalNuGetFeedFixture feed, IT
     private static string PublishNative(string project, string name, string workingDir, string publishDir,
         Dictionary<string, string?>? environment = null, string? artifactsPath = null)
     {
-        List<string> args = ["publish", project, "-c", "Release", "-o", publishDir, "-m:1", "-nr:false",
-            "--disable-build-servers", "-p:PublishAot=true", "-p:TrimmerSingleWarn=false", "-warnaserror"];
+        List<string> args = ["publish", project, "-c", "Release", "-o", publishDir, $"-m:{BuildNodes}", "-nr:false",
+            "--disable-build-servers", "-p:PublishAot=true", "-p:TrimmerSingleWarn=false",
+            "-warnaserror"];
         if (artifactsPath != null) args.AddRange(["--artifacts-path", artifactsPath]);
-        var publish = RunProcessOrThrow("dotnet", [.. args], workingDir, timeoutSeconds: 300, environment);
+        // MSBuild's -m does not limit the Native AOT compiler's own worker threads.
+        var publishEnv = new Dictionary<string, string?>(environment ?? [])
+        {
+            ["DOTNET_PROCESSOR_COUNT"] = (Environment.ProcessorCount / ScenarioCount).ToString(System.Globalization.CultureInfo.InvariantCulture)
+        };
+        var publish = RunProcessOrThrow("dotnet", [.. args], workingDir, timeoutSeconds: 300, publishEnv);
         Assert.DoesNotMatch(AotDiagnosticRegex(), publish.Stdout);
         Assert.DoesNotMatch(AotDiagnosticRegex(), publish.Stderr);
         var binary = Path.Combine(publishDir, OperatingSystem.IsWindows() ? $"{name}.exe" : name);
@@ -1499,7 +1557,7 @@ public sealed partial class EndToEndOperatorTests(LocalNuGetFeedFixture feed, IT
         var slnxPath = Path.Combine(operatorDir, $"{rootNamespace}.slnx");
         RunProcessOrThrow(
             "dotnet",
-            ["test", slnxPath, "--no-build", "-m:1", "-nr:false", "--disable-build-servers",
+            ["test", slnxPath, "--no-build", $"-m:{BuildNodes}", "-nr:false", "--disable-build-servers",
              "--logger", "trx;LogFileName=operator.trx",
              "--results-directory", Path.Combine(operatorDir, "TestResults")],
             operatorDir,
@@ -1645,4 +1703,41 @@ public sealed partial class EndToEndOperatorTests(LocalNuGetFeedFixture feed, IT
 
         return psi;
     }
+}
+
+// Separate xUnit classes share LocalNuGetFeedFixture.Shared and run concurrently; the EndToEndOperatorTests
+// class-name prefix keeps CI and CONTRIBUTING.md test filters unchanged.
+public sealed class EndToEndOperatorTests_MultiGroup(ITestOutputHelper output)
+{
+    [Fact]
+    public Task MultiGroupOperator_WithConversionWebhook_HubAndSpoke_ControllerGen_Build_And_Test() =>
+        EndToEndOperatorTests.RunScenarioAsync(new EndToEndOperatorTests(output).RunMultiGroupOperatorTestAsync);
+}
+
+public sealed class EndToEndOperatorTests_DeployImage(ITestOutputHelper output)
+{
+    [Fact]
+    public Task ControllerOnlyOperator_DeployImage_Redis_StartsWithoutWebhookCerts_And_PublishesNativeAot() =>
+        EndToEndOperatorTests.RunScenarioAsync(new EndToEndOperatorTests(output).RunDeployImageRedisTestAsync);
+}
+
+public sealed class EndToEndOperatorTests_NamespaceScoped(ITestOutputHelper output)
+{
+    [Fact]
+    public Task NamespaceScopedOperator_BuiltIn_ExternalApi_And_Webhooks_Build_Test_And_PublishNativeAot() =>
+        EndToEndOperatorTests.RunScenarioAsync(new EndToEndOperatorTests(output).RunNamespaceScopedOperatorTestAsync);
+}
+
+public sealed class EndToEndOperatorTests_WebhookHa(ITestOutputHelper output)
+{
+    [Fact]
+    public Task WebhookHa_NativeManagers_ServeMutualTlsAdmissionThroughoutRollingUpgrade() =>
+        EndToEndOperatorTests.RunScenarioAsync(new EndToEndOperatorTests(output).RunWebhookHaTestAsync);
+}
+
+public sealed class EndToEndOperatorTests_Cli(ITestOutputHelper output)
+{
+    [Fact]
+    public Task CubebuilderCli_NativeAotPublish_ExecutesOptionalPluginsCleanly() =>
+        EndToEndOperatorTests.RunScenarioAsync(new EndToEndOperatorTests(output).RunCubebuilderCliNativeAotTest);
 }

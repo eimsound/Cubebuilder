@@ -1033,7 +1033,9 @@ public sealed class KubernetesApiClientAndInformerCacheTests
     [Fact]
     public async Task LeaderRelease_AbortsStalledRequestAfterFiveSeconds()
     {
+        var clock = new ManualTimeProvider(DateTimeOffset.UnixEpoch);
         var reads = 0;
+        var stalled = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
         var aborted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var http = new HttpClient(new MockKubeHandler(async (request, token) =>
         {
@@ -1041,18 +1043,28 @@ public sealed class KubernetesApiClientAndInformerCacheTests
                 return JsonResponse(await WireFixture.ReadJsonAsync(request.Content!, token));
             if (Interlocked.Increment(ref reads) == 1)
                 return JsonResponse("""{"reason":"NotFound"}""", HttpStatusCode.NotFound);
+            stalled.TrySetResult(token);
             try { await Task.Delay(Timeout.Infinite, token); }
             finally { if (token.IsCancellationRequested) aborted.TrySetResult(); }
             throw new InvalidOperationException();
         }));
         using var client = new KubernetesApiClient(http, new Uri("http://localhost"));
-        var elector = new LeaderElection.LeaseLeaderElector(client, new() { LeaseName = "test", LeaseNamespace = "ns", ReleaseOnCancel = true });
+        var elector = new LeaderElection.LeaseLeaderElector(
+            client,
+            new() { LeaseName = "test", LeaseNamespace = "ns", ReleaseOnCancel = true },
+            timeProvider: clock);
         using var stop = new CancellationTokenSource();
         var run = elector.RunAsync(async ct =>
         {
             await stop.CancelAsync();
             await Task.Delay(Timeout.Infinite, ct);
         }, cancellationToken: stop.Token);
-        await Task.WhenAll(run, aborted.Task).WaitAsync(TimeSpan.FromSeconds(10));
+
+        var requestToken = await stalled.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        clock.Advance(TimeSpan.FromMilliseconds(4999));
+        Assert.False(requestToken.IsCancellationRequested);
+        Assert.False(run.IsCompleted);
+        clock.Advance(TimeSpan.FromMilliseconds(1));
+        await Task.WhenAll(run, aborted.Task).WaitAsync(TimeSpan.FromSeconds(5));
     }
 }
