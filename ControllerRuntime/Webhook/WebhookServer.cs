@@ -50,6 +50,9 @@ public sealed class WebhookServerOptions
 
     /// <summary>Keep accepting requests for this long after readiness fails, within the manager's shutdown budget.</summary>
     public TimeSpan DrainDelay { get; set; } = TimeSpan.Zero;
+
+    /// <summary>Optional <see cref="System.TimeProvider"/> used for drain-delay waits.</summary>
+    public TimeProvider? TimeProvider { get; set; }
 }
 
 /// <summary>
@@ -347,7 +350,7 @@ public sealed class KestrelWebhookServer : IWebhookServer, IAsyncDisposable
     {
         // HTTP/2 can signal GOAWAY without interrupting active streams.
         foreach (var connection in _connections.Keys) connection.RequestClose();
-        await Task.Delay(_options.DrainDelay, _disposeCts.Token).ConfigureAwait(false);
+        await Task.Delay(_options.DrainDelay, _options.TimeProvider ?? TimeProvider.System, _disposeCts.Token).ConfigureAwait(false);
     }
 
     private void TrackHttp2Connection(HttpContext context)

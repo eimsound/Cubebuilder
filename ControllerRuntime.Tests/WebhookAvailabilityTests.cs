@@ -413,10 +413,11 @@ public sealed class WebhookAvailabilityTests
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         var token = deadline.Token;
         using var stop = new CancellationTokenSource();
+        var clock = new ManualTimeProvider(DateTimeOffset.UnixEpoch);
         await using var server = new KestrelWebhookServer(new()
         {
             Host = "127.0.0.1", Port = 0, Certificate = certificate,
-            EnableHttp2 = http2, DrainDelay = TimeSpan.FromSeconds(1)
+            EnableHttp2 = http2, DrainDelay = TimeSpan.FromSeconds(1), TimeProvider = clock
         });
         var idleClosed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var untouchedClosed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -491,6 +492,10 @@ public sealed class WebhookAvailabilityTests
             Assert.False(untouchedClosed.Task.IsCompleted);
         }
         Assert.False(run.IsCompleted);
+        await clock.WaitForActiveTimersAsync();
+        clock.Advance(TimeSpan.FromMilliseconds(999));
+        Assert.False(run.IsCompleted);
+        clock.Advance(TimeSpan.FromMilliseconds(1));
         await run.WaitAsync(token);
         if (!http2) await untouchedClosed.Task.WaitAsync(token);
     }
@@ -501,10 +506,11 @@ public sealed class WebhookAvailabilityTests
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         var token = deadline.Token;
         using var stop = new CancellationTokenSource();
+        var clock = new ManualTimeProvider(DateTimeOffset.UnixEpoch);
         await using var server = new KestrelWebhookServer(new()
         {
             Host = "127.0.0.1", Port = 0, EnableTls = false, EnableHttp2 = false,
-            DrainDelay = TimeSpan.FromSeconds(1)
+            DrainDelay = TimeSpan.FromSeconds(1), TimeProvider = clock
         });
         server.Register("/validate", async context =>
         {
@@ -534,12 +540,13 @@ public sealed class WebhookAvailabilityTests
         await Task.Delay(30, token);
         Volatile.Write(ref delayEof, true);
         stop.Cancel();
-        await Task.Delay(5, token);
+        await clock.WaitForActiveTimersAsync();
         using var second = await client.PostAsync(url, new StringContent("{}"), token);
         Assert.Equal(HttpStatusCode.OK, second.StatusCode);
         Assert.Equal(HttpVersion.Version11, second.Version);
         Assert.True(second.Headers.ConnectionClose);
         Assert.Equal(id, await second.Content.ReadAsStringAsync(token));
+        clock.Advance(TimeSpan.FromSeconds(1));
         await run.WaitAsync(token);
     }
 
@@ -570,7 +577,7 @@ public sealed class WebhookAvailabilityTests
 
     // Hold a non-idempotent POST after the pool picked its connection but before the
     // buffered HTTP/1.1 headers and body hit the wire, spanning the old listener's FIN.
-    private sealed class DelayedPost(Task stopped, CancellationToken token) : HttpContent
+    private sealed class DelayedPost(TaskCompletionSource started, Task stopped, CancellationToken token) : HttpContent
     {
         protected override bool TryComputeLength(out long length)
         {
@@ -580,6 +587,7 @@ public sealed class WebhookAvailabilityTests
 
         protected override async Task SerializeToStreamAsync(Stream stream, TransportContext? context)
         {
+            started.SetResult();
             await stopped.WaitAsync(token);
             await stream.WriteAsync("{}"u8.ToArray(), token);
         }
@@ -596,16 +604,17 @@ public sealed class WebhookAvailabilityTests
         using var stopA = new CancellationTokenSource();
         const int workers = 12;
         var drainDelay = TimeSpan.FromSeconds(3);
+        var clockA = new ManualTimeProvider(DateTimeOffset.UnixEpoch);
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var waiting = 0;
 
-        KestrelWebhookServer Pod(string name)
+        KestrelWebhookServer Pod(string name, TimeProvider clock)
         {
             var server = new KestrelWebhookServer(new()
             {
                 Host = "127.0.0.1", Port = 0, Certificate = certificate, EnableHttp2 = http2,
-                DrainDelay = drainDelay
+                DrainDelay = drainDelay, TimeProvider = clock
             });
             server.Register("/validate", async context =>
             {
@@ -620,8 +629,8 @@ public sealed class WebhookAvailabilityTests
             return server;
         }
 
-        await using var a = Pod("A");
-        await using var b = Pod("B");
+        await using var a = Pod("A", clockA);
+        await using var b = Pod("B", TimeProvider.System);
         var runA = a.StartAsync(stopA.Token);
         var runB = b.StartAsync(token);
         await Task.WhenAll(a.Started, b.Started).WaitAsync(token);
@@ -657,18 +666,23 @@ public sealed class WebhookAvailabilityTests
             Assert.False(first.Headers.ConnectionClose == true);
         }
 
+        var postStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var migrated = 0;
+        var allMigrated = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var servedBWhileDraining = 0;
         var readyForCutover = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         async Task SendLoad(int worker)
         {
             const int holdAt = 9;
+            var onB = false;
             var delayed = false;
             for (var i = 0; ; i++)
             {
                 var stopped = runA.IsCompleted;
-                var delay = !http2 && worker == 0 && Volatile.Read(ref cutover) && !delayed;
+                var afterCutover = Volatile.Read(ref cutover);
+                var delay = !http2 && worker == 0 && allMigrated.Task.IsCompleted && !delayed;
                 delayed |= delay;
-                using HttpContent body = delay ? new DelayedPost(runA, token) : new StringContent("{}");
+                using HttpContent body = delay ? new DelayedPost(postStarted, runA, token) : new StringContent("{}");
                 using var response = await client.PostAsync(i == holdAt ? "/validate?hold" : "/validate", body, token);
                 Assert.Equal(HttpStatusCode.OK, response.StatusCode);
                 Assert.Equal(version, response.Version);
@@ -681,6 +695,11 @@ public sealed class WebhookAvailabilityTests
                 }
                 if (pod == "B" && !runA.IsCompleted)
                 {
+                    if (afterCutover && !onB)
+                    {
+                        onB = true;
+                        if (Interlocked.Increment(ref migrated) == workers) allMigrated.SetResult();
+                    }
                     Interlocked.Increment(ref servedBWhileDraining);
                     if (Volatile.Read(ref lagConnections) >= 2 && Volatile.Read(ref servedBWhileDraining) > 0)
                         readyForCutover.TrySetResult();
@@ -707,6 +726,13 @@ public sealed class WebhookAvailabilityTests
                 Assert.Equal(HttpStatusCode.OK, next.StatusCode);
                 Assert.Equal("B", await next.Content.ReadAsStringAsync(token));
             }
+            // A worker may still be opening a connection to A chosen before cutover.
+            // Let each finish a post-cutover request on B before expiring A's drain timer.
+            await allMigrated.Task.WaitAsync(token);
+            if (!http2) await postStarted.Task.WaitAsync(token);
+            await clockA.WaitForActiveTimersAsync();
+            Assert.False(runA.IsCompleted);
+            clockA.Advance(drainDelay);
             await load.WaitAsync(token);
             await runA;
             Assert.True(lagConnections >= 2);
@@ -833,7 +859,25 @@ public sealed class WebhookAvailabilityTests
             await late;
 
             // Keep a request open beyond the point where Kestrel stops accepting new connections.
-            await Task.Delay(drainDelay + TimeSpan.FromMilliseconds(50), token);
+            // Exercise the default system clock and wait for the actual listener shutdown.
+            await Task.Delay(drainDelay, token);
+            while (true)
+            {
+                try
+                {
+                    using var socket = await ConnectAsync(a.WebhookServer.BoundPort, token);
+                }
+                catch (SocketException ex) when (ex.SocketErrorCode == SocketError.ConnectionRefused)
+                {
+                    break;
+                }
+                catch (SocketException ex) when (ex.SocketErrorCode == SocketError.ConnectionReset)
+                {
+                    // Linux can reset an in-progress handshake as Kestrel closes the listener.
+                    // Probe again until a fresh connection is refused.
+                }
+                await Task.Delay(10, token);
+            }
             Assert.False(runA.IsCompleted);
             Assert.Equal("ok", await http.GetStringAsync(probes + "/healthz", token));
             release.SetResult();
